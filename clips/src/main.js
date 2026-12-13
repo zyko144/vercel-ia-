@@ -18,7 +18,7 @@ import { promisify } from 'node:util';
 import { localGameArt } from './gameArt.js';
 import { serveMedia } from './mediaFile.js';
 import { watchPads } from './padClip.js';
-import { startNativeCapture } from './nativeCapture.js';
+import { startNativeCapture, CAPTURE_MODES } from './nativeCapture.js';
 import { createCaptureRecovery } from './captureRecovery.js';
 import { readCaptureDisplays, matchCaptureDisplay } from './captureDisplay.js';
 import { ReplayBuffer } from './replay.js';
@@ -103,7 +103,8 @@ function notifyClip(label, phase = 'saving', detail = '') {
       notice.webContents.send('clip-notice:show', { game: label, phase, detail, sound });
       notice.showInactive();
       clearTimeout(clipNoticeTimer);
-      clipNoticeTimer = setTimeout(() => { if (!notice.isDestroyed()) notice.hide(); }, phase === 'error' ? 4500 : phase === 'saved' ? 1800 : 6000);
+      // Cachée puis libérée : aucune fenêtre ne reste en mémoire entre deux clips.
+      clipNoticeTimer = setTimeout(() => { if (notice.isDestroyed()) return; notice.hide(); clipNoticeTimer = setTimeout(() => { if (!notice.isDestroyed() && !notice.isVisible()) notice.destroy(); }, 8000); }, phase === 'error' ? 4500 : phase === 'saved' ? 1800 : 6000);
     }).catch(fallback);
   } catch { fallback(); }
 }
@@ -211,7 +212,7 @@ async function setReplay(on, keepSetting = false) {
     replayGeneration++; replayStarting = false; captureStats = null; send('clips:captureStats', null);
     nativeCapture?.stop(); nativeCapture = null;
     if (recWin && !recWin.isDestroyed()) { recWin.webContents.send('rec:stop'); const w = recWin; setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, 500); }
-    recWin = null; recSource = null; recState = keepSetting && st.replay ? 'wait' : 'off'; changed(); resetRing();
+    recWin = null; recSource = null; recState = keepSetting && st.replay ? 'wait' : 'off'; changed(); resetRing(); setPadClip();
     tray?.setToolTip(recState === 'wait' ? 'History Clips · en attente d’un jeu' : 'History Clips · replay en pause'); return;
   }
   if (st.onlyGame && process.platform === 'win32' && !inGame()) { recState = 'wait'; changed(); tray?.setToolTip('History Clips · en attente d’un jeu'); return; }
@@ -240,24 +241,34 @@ async function setReplay(on, keepSetting = false) {
         if (!output) throw Error('Sortie Windows ambiguë');
         const bin = await FFMPEG();
         if (generation !== replayGeneration) return;
-        const handle = startNativeCapture(bin, { height: st.height, fps: st.fps, quality: st.quality, enc, adapter: output.adapter, output: output.output, width: output.width, sourceHeight: output.height,
-          onStats: stats => {
+        let slow = 0, handle = null, lastErr = null;
+        // Du plus léger (tout sur GPU) au plus compatible ; le mode qui marche est retenu pour la suite.
+        const modes = CAPTURE_MODES.slice(Math.max(0, CAPTURE_MODES.indexOf(st.captureMode)));
+        for (const mode of modes) {
+          handle = startNativeCapture(bin, { height: st.height, fps: st.fps, quality: st.quality, enc, mode, adapter: output.adapter, output: output.output, width: output.width, sourceHeight: output.height,
+            onStats: stats => {
+              if (generation !== replayGeneration) return;
+              captureStats = { ...stats, encoder: enc, mode, target: st.fps, at: Date.now() };
+              if (nativeStableAt && Date.now() - nativeStableAt > 10000) captureRecovery.reset();
+              send('clips:captureStats', captureStats);
+              // 120 i/s que le PC ne tient pas = micro-saccades : retour automatique à 60 i/s.
+              slow = stats.fps < st.fps * .92 && Date.now() - nativeStableAt > 8000 ? slow + 1 : 0;
+              if (slow >= 4 && st.fps === 120) { st.fps = 60; saveSt(); notify('Capture passée à 60 i/s', 'Ton PC ne tenait pas 120 i/s en jeu : 60 i/s donne des clips fluides, sans micro-saccades.'); restartReplay(); }
+              if (Date.now() - lastCaptureLog > 5000) {
+                lastCaptureLog = Date.now();
+                void writeFile(path.join(app.getPath('userData'), 'capture-diagnostic.json'), JSON.stringify(captureStats)).catch(() => {});
+              }
+            } }, chunk => buffer.push('video', chunk), err => {
             if (generation !== replayGeneration) return;
-            captureStats = { ...stats, encoder: enc, target: st.fps, at: Date.now() };
-            if (nativeStableAt && Date.now() - nativeStableAt > 10000) captureRecovery.reset();
-            send('clips:captureStats', captureStats);
-            if (Date.now() - lastCaptureLog > 5000) {
-              lastCaptureLog = Date.now();
-              void writeFile(path.join(app.getPath('userData'), 'capture-diagnostic.json'), JSON.stringify(captureStats)).catch(() => {});
-            }
-          } }, chunk => buffer.push('video', chunk), err => {
-          if (generation !== replayGeneration) return;
-          recordNativeFailure(err);
-          notify('Capture de secours', 'Reprise temporaire en mode compatible. Nouvelle tentative de capture native dans quelques secondes.');
-          restartReplay(); captureRecovery.failed();
-        });
-        nativeCapture = handle;
-        await handle.ready;
+            recordNativeFailure(err);
+            notify('Capture de secours', 'Reprise temporaire en mode compatible. Nouvelle tentative de capture native dans quelques secondes.');
+            restartReplay(); captureRecovery.failed();
+          });
+          nativeCapture = handle;
+          try { await handle.ready; lastErr = null; if (st.captureMode !== mode) { st.captureMode = mode; saveSt(); } break; }
+          catch (err) { lastErr = err; handle.stop(); nativeCapture = null; if (generation !== replayGeneration) return; }
+        }
+        if (lastErr) throw lastErr;
         if (generation !== replayGeneration) { handle.stop(); return; }
         captureBackend = 'native';
         nativeFailure = null; nativeStableAt = Date.now();
@@ -278,6 +289,13 @@ function lowerPriority() {
 }
 ipcMain.on('rec:state', (e, s) => {
   if (e.sender !== recWin?.webContents) return;
+  if (s.startsWith('micdev:')) {
+    const [label, ...flags] = s.slice(7).split('|');
+    st.micLabel = label.slice(0, 120); st.micVirtual = flags.includes('virtuel');
+    if (flags.includes('remplace')) notify('Micro corrigé', `Le micro choisi était un câble audio virtuel. Clips enregistre maintenant : ${st.micLabel}`);
+    if (st.micVirtual) notify('Aucun vrai micro trouvé', 'Seul un câble audio virtuel est disponible : branche ton micro puis choisis-le dans Paramètres › Enregistrement.');
+    changed(); return;
+  }
   if (s === 'empty') return notify('Clip pas encore prêt', 'Le replay vient de démarrer : réessaie dans quelques secondes.');
   if (s.startsWith('on')) {
     if (captureBackend === 'native' && nativeCapture && replayBuffer) { const offset = Math.max(0, Date.now() - nativeCapture.startedAt); replayBuffer.offsets.game = offset; replayBuffer.offsets.mic = offset; }
@@ -285,7 +303,7 @@ ipcMain.on('rec:state', (e, s) => {
     if (st.noAudio) notify('Son du PC indisponible', 'Vérifie la sortie audio Windows puis relance le replay. Aucun clip silencieux ne sera enregistré à ta place.');
     if (st.noMic) notify('Micro indisponible', 'Vérifie le micro et son autorisation Windows puis relance le replay.');
   } else { recState = s; if (s.startsWith('error')) nativeCapture?.stop(); }
-  changed();
+  changed(); setPadClip();
   if (recState === 'on') lowerPriority();
   if (s.startsWith('error')) notify('Replay indisponible', `L’enregistrement n’a pas démarré (${s.slice(6, 120)}).`);
 });
@@ -408,7 +426,9 @@ async function withMic(video, mic, out, micVolume, gameVolume = 100, known = nul
   try { await runFfmpeg(micMixArgs(video, mic, out, { ...opts, enc })); }
   catch { await runFfmpeg(micMixArgs(video, mic, out, opts)).catch(() => runFfmpeg(micMixArgs(video, mic, out, { ...opts, cleanModel: null }))); }
 }
-const FFMPEG = async () => unpacked((await import('ffmpeg-static')).default);
+// FFmpeg 8 livré avec l’appli (capture tout-GPU AMD/NVIDIA/Intel) ; ffmpeg-static seulement en développement.
+let ffmpegBin = null;
+const FFMPEG = async () => (ffmpegBin ??= await stat(path.join(process.resourcesPath ?? '', 'ffmpeg.exe')).then(() => path.join(process.resourcesPath, 'ffmpeg.exe'), async () => unpacked((await import('ffmpeg-static')).default)));
 // Modèle RNNoise (voix) lu par ffmpeg hors de l’archive de l’appli.
 const cleanModel = () => (st.micClean === false ? null : unpacked(path.join(here, 'models', 'sh.rnnn')));
 const runFfmpeg = async (args) => { const bin = await FFMPEG(); return new Promise((resolve, reject) => { const p = spawn(bin, args, { windowsHide: true, stdio: 'ignore' }); try { if (st.gamePriority) os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* pas grave */ } p.on('error', reject); p.on('close', (c) => (c === 0 ? resolve() : reject(new Error(`ffmpeg ${c}`)))); }); };
@@ -628,8 +648,11 @@ async function mobileReq(req, res) {
 // ---------- Accès partout (4G, autre Wi-Fi) : tunnel https Cloudflare, adresse retrouvée par l’appli mobile via le compte ----------
 const MOBILE_WEB = 'https://history-clips.vercel.app';
 let tunnel = null, tunnelUrl = null, tunnelBeat = null;
-async function ensureCloudflared() {
+let cloudflaredJob = null;
+const ensureCloudflared = () => (cloudflaredJob ??= downloadCloudflared().finally(() => { cloudflaredJob = null; }));
+async function downloadCloudflared() {
   const f = path.join(app.getPath('userData'), 'cloudflared.exe');
+  await rm(`${f}.part`, { force: true }).catch(() => {});
   if (await stat(f).then(s => s.size > 5e6, () => false)) return f;
   const r = await fetch('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe', { signal: AbortSignal.timeout(180_000) });
   if (!r.ok) throw Error('téléchargement du tunnel impossible');
@@ -701,11 +724,13 @@ async function toggleSession() {
 }
 ipcMain.handle('clips:session', () => toggleSession().catch(err => ({ ok: false, error: err.message })));
 
-// ---------- Manette PlayStation : rester appuyé 2 s sur le pavé tactile = garder un clip ----------
+// ---------- Manette PlayStation : bouton Share / Create = garder un clip (lu seulement quand le replay tourne) ----------
 let stopPads = null;
 function setPadClip() {
+  const want = st.padClip !== false && process.platform === 'win32' && recState === 'on';
+  if (want === Boolean(stopPads)) return;
   stopPads?.(); stopPads = null;
-  if (st.padClip !== false && process.platform === 'win32') stopPads = watchPads(() => { if (recState === 'on') void saveClip(); });
+  if (want) stopPads = watchPads(() => { if (recState === 'on') void saveClip(); });
 }
 
 // ---------- Raccourcis ----------
@@ -1103,7 +1128,7 @@ ipcMain.handle('settings:set', (_e, p) => {
   for (const k of ['audio', 'mic', 'onlyGame', 'gamePriority', 'sound']) if (k in p) { st[k] = Boolean(p[k]); if (k !== 'sound') restart = true; }
   if ('micId' in p && typeof p.micId === 'string' && p.micId.length < 300) { st.micId = p.micId; restart = true; }
   for (const k of ['autoGoal', 'autoMore', 'autoPeaks', 'micClean']) if (k in p) st[k] = Boolean(p[k]);
-  if ('padClip' in p) { st.padClip = Boolean(p.padClip); setPadClip(); }
+  if ('padClip' in p) { st.padClip = Boolean(p.padClip); stopPads?.(); stopPads = null; setPadClip(); }
   if ('mobile' in p) { st.mobile = Boolean(p.mobile); void setMobile(st.mobile).catch(() => {}); }
   if (p.mobileReset) { st.mobileKey = randomBytes(18).toString('base64url'); void registerPc(); }
   if ('micVol' in p) st.micVol = Math.max(0, Math.min(200, Math.round(Number(p.micVol) || 0)));
@@ -1195,13 +1220,11 @@ app.on('before-quit', (e) => {
 });
 app.on('will-quit', () => { stopPads?.(); tunnel?.kill(); captureRecovery.stop(); globalShortcut.unregisterAll(); });
 app.whenReady().then(async () => {
-  void prepareClipNotice().catch(() => {});
   try { st = { ...DEFAULTS, ...JSON.parse(await readFile(SET_FILE(), 'utf8')) }; } catch { /* premier lancement */ }
   // 0.10 : passage unique au mode Ultra (qualité constante type Medal).
   if (!st.q10) { if (st.quality === 'high') st.quality = 'ultra'; st.q10 = true; saveSt(); }
   await cleanupStale();
   if (st.mobile) void setMobile(true).catch(() => {});
-  setPadClip();
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => cb((perm === 'media' && wc === recWin?.webContents) || (perm === 'media' && wc === win?.webContents && !details?.mediaTypes?.includes('video')) || (perm === 'fullscreen' && wc === win?.webContents) || (perm === 'clipboard-sanitized-write' && wc === win?.webContents)));
   // Capture pour l'enregistreur : la source choisie (écran ou fenêtre du jeu), avec le son du PC en « loopback »
   session.defaultSession.setDisplayMediaRequestHandler(async (req, cb) => {

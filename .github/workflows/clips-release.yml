@@ -52,6 +52,28 @@ jobs:
           $env:FFMPEG_TEST_BIN = node -p "require('ffmpeg-static')"
           npm run test:media
 
+      # FFmpeg 8 (BtbN, GPL, statique) : capture tout-GPU (ddagrab -> AMF/NVENC/QSV sans copie par le processeur)
+      - name: FFmpeg 8 pour la capture
+        if: steps.exists.outputs.yes == 'false'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $urls = @('https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-8.1.zip', 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-win64-gpl-9.0.zip')
+          foreach ($u in $urls) { try { Invoke-WebRequest $u -OutFile ffmpeg.zip; break } catch { Write-Host "Indisponible : $u" } }
+          Expand-Archive ffmpeg.zip -DestinationPath ffx
+          New-Item -ItemType Directory -Force bin | Out-Null
+          Copy-Item (Get-ChildItem ffx -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName bin/ffmpeg.exe
+          bin/ffmpeg.exe -hide_banner -version | Select-Object -First 1
+          # Vérifications : capture écran, redimensionnement GPU, AMD en BGRA, réduction de bruit
+          if (-not (bin/ffmpeg.exe -hide_banner -filters | Select-String 'ddagrab')) { throw 'ddagrab absent' }
+          if (-not (bin/ffmpeg.exe -hide_banner -filters | Select-String 'scale_d3d11')) { throw 'scale_d3d11 absent' }
+          if (-not (bin/ffmpeg.exe -hide_banner -h encoder=h264_amf | Select-String 'bgra')) { throw 'AMF sans BGRA' }
+          if (-not (bin/ffmpeg.exe -hide_banner -h encoder=h264_amf | Select-String 'high_motion_quality_boost')) { throw 'AMF sans high_motion_quality_boost' }
+          if (-not (bin/ffmpeg.exe -hide_banner -filters | Select-String 'arnndn')) { throw 'arnndn absent' }
+          $env:FFMPEG_TEST_BIN = (Resolve-Path bin/ffmpeg.exe).Path
+          npm run test:media
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Construction de l'installateur
         if: steps.exists.outputs.yes == 'false'
         run: npx electron-builder --win --publish never

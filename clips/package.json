@@ -1,8 +1,8 @@
 {
   "name": "history-clips",
   "productName": "History Clips",
-  "version": "0.13.0",
-  "releaseNotes": "🎮 Manette PlayStation : reste appuyé 2 secondes sur le pavé tactile pour garder un clip (DualShock 4 et DualSense, USB ou Bluetooth). Réglable dans Paramètres › Raccourcis. 🔔 Notification de clip plus petite et plus discrète.",
+  "version": "0.14.0",
+  "releaseNotes": "Corrections importantes : ta voix est enfin enregistrée (Clips évite les câbles audio virtuels comme Virtual Audio Cable, qui ajoutaient la voix « trial version »). Capture entièrement sur la carte graphique avec FFmpeg 8 : moins de processeur, moins de mémoire, plus de micro-freezes ; débit plafonné pour des clips qui se relisent sans saccade ; retour automatique à 60 i/s si 120 i/s est trop lourd. Manette : bouton Share (Create sur PS5) pour clipper. Appli plus légère en fond.",
   "description": "Garde tes meilleurs moments de jeu : replay en fond, découpe, galerie par jeu et partage sur Discord",
   "main": "src/main.js",
   "type": "module",
@@ -27,10 +27,10 @@
     "appId": "fr.historyia.clips",
     "productName": "History Clips",
     "files": [
-      "src/**/*"
+      "src/**/*",
+      "!**/node_modules/ffmpeg-static/ffmpeg*"
     ],
     "asarUnpack": [
-      "node_modules/ffmpeg-static/**",
       "src/models/**"
     ],
     "win": {
@@ -64,6 +64,12 @@
       "enableNodeCliInspectArguments": false,
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true
-    }
+    },
+    "extraResources": [
+      {
+        "from": "bin/ffmpeg.exe",
+        "to": "ffmpeg.exe"
+      }
+    ]
   }
 }

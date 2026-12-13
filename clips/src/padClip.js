@@ -1,30 +1,28 @@
-// Manette PlayStation : rester appuyé sur le pavé tactile garde un clip (lecture HID, sans pilote ni logiciel en plus).
+// Manette PlayStation : un appui sur Share (DS4) / Create (DualSense) garde un clip (lecture HID, sans pilote ni logiciel en plus).
 const SONY = 0x054c;
 const PADS = { 0x05c4: 'ds4', 0x09cc: 'ds4', 0x0ba0: 'ds4', 0x0ce6: 'ds5', 0x0df2: 'ds5' };
 
-/** Le pavé tactile est-il enfoncé dans ce rapport HID ? (USB et Bluetooth, DualShock 4 et DualSense) */
-export function touchpadDown(kind, data) {
+/** Le bouton Share / Create est-il enfoncé dans ce rapport HID ? (USB et Bluetooth, DualShock 4 et DualSense) */
+export function shareDown(kind, data) {
   const id = data[0];
   let b;
-  if (kind === 'ds5') b = id === 0x31 ? data[11] : id === 0x01 ? (data.length >= 64 ? data[10] : data[7]) : undefined;
-  else b = id === 0x11 ? data[9] : id === 0x01 ? data[7] : undefined;
-  return b === undefined ? null : Boolean(b & 0x02);
+  if (kind === 'ds5') b = id === 0x31 ? data[10] : id === 0x01 ? (data.length >= 64 ? data[9] : data[6]) : undefined;
+  else b = id === 0x11 ? data[8] : id === 0x01 ? data[6] : undefined;
+  return b === undefined ? null : Boolean(b & 0x10);
 }
 
-/** Appui long : déclenche une seule fois après `hold` ms d’appui continu (minuterie : certains modes Bluetooth
- *  n’envoient un rapport qu’au changement d’état), puis attend le relâchement. */
-export function holdDetector(hold, onHold, { setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
-  let timer = null, down = false;
+/** Appui : un clip au moment où le bouton s’enfonce, puis rien jusqu’au relâchement (et 3 s minimum entre deux). */
+export function pressDetector(onPress, { gap = 3000, now = Date.now } = {}) {
+  let down = false, last = -Infinity;
   return state => {
     if (state === null || state === down) return;
     down = state;
-    clearTimer(timer); timer = null;
-    if (down) timer = setTimer(() => { timer = null; if (down) onHold(); }, hold);
+    if (down && now() - last >= gap) { last = now(); onPress(); }
   };
 }
 
 /** Surveille les manettes branchées ; renvoie une fonction d’arrêt. */
-export function watchPads(onHold, { hold = 2000, loadHid = () => import('node-hid') } = {}) {
+export function watchPads(onPress, { loadHid = () => import('node-hid') } = {}) {
   let stopped = false, scan = null;
   const open = new Map();
   const tick = async () => {
@@ -36,9 +34,9 @@ export function watchPads(onHold, { hold = 2000, loadHid = () => import('node-hi
         const dev = await HID.HIDAsync.open(d.path).catch(() => null);
         if (!dev) continue;
         if (stopped) { dev.close(); break; }
-        const check = holdDetector(hold, onHold);
+        const check = pressDetector(onPress);
         open.set(d.path, dev);
-        dev.on('data', data => check(touchpadDown(PADS[d.productId], data)));
+        dev.on('data', data => check(shareDown(PADS[d.productId], data)));
         dev.on('error', () => { open.delete(d.path); dev.close().catch?.(() => {}); });
       }
     } catch { /* Module HID absent ou manette occupée : nouvelle tentative plus tard. */ }

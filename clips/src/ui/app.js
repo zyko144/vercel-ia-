@@ -548,10 +548,12 @@ for (const [id, k] of [['sSeconds', 'seconds'], ['sHeight', 'height'], ['sFps', 
 // ---------- Choix et test du micro ----------
 async function fillMics(cur) {
   const list = (await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? []).filter(d => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
-  $('sMicDev').innerHTML = '<option value="">Micro par défaut de Windows</option>' + list.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `Micro ${i + 1}`)}</option>`).join('');
+  const VIRTUAL = /virtual|cable|vb-audio|voicemeeter|vaio|\bline \d|steam streaming|manycam|droidcam|ivcam|e2esoft|camo|obs-?/i;
+  $('sMicDev').innerHTML = '<option value="">Automatique (vrai micro, jamais un câble virtuel)</option>' + list.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `Micro ${i + 1}`)}${VIRTUAL.test(d.label) ? ' ⚠ câble virtuel, pas ton micro' : ''}</option>`).join('');
+  if (settings.micLabel) $('micInfo').textContent = `utilisé : ${settings.micLabel}${settings.micVirtual ? ' ⚠ câble virtuel' : ''}`;
   $('sMicDev').value = list.some(d => d.deviceId === cur) ? cur : '';
 }
-for (const [id, k, on, off] of [['sPadClip', 'padClip', '🎮 Pavé tactile 2 s = clip', 'Clip à la manette coupé'], ['sMicClean', 'micClean', '✨ Micro nettoyé dans les prochains clips', 'Micro brut'], ['sAutoGoal', 'autoGoal', '⚽ Clip auto de tes buts activé', 'Clip auto des buts coupé'], ['sAutoMore', 'autoMore', '✅ Passes et arrêts décisifs aussi', 'Seulement les buts'], ['sAutoPeaks', 'autoPeaks', '🔥 Moments forts marqués', 'Moments forts non marqués']]) $(id).addEventListener('change', e => setP({ [k]: e.target.checked }, e.target.checked ? on : off));
+for (const [id, k, on, off] of [['sPadClip', 'padClip', '🎮 Bouton Share = clip', 'Clip à la manette coupé'], ['sMicClean', 'micClean', '✨ Micro nettoyé dans les prochains clips', 'Micro brut'], ['sAutoGoal', 'autoGoal', '⚽ Clip auto de tes buts activé', 'Clip auto des buts coupé'], ['sAutoMore', 'autoMore', '✅ Passes et arrêts décisifs aussi', 'Seulement les buts'], ['sAutoPeaks', 'autoPeaks', '🔥 Moments forts marqués', 'Moments forts non marqués']]) $(id).addEventListener('change', e => setP({ [k]: e.target.checked }, e.target.checked ? on : off));
 $('rlEnable').addEventListener('click', async () => {
   const r = await api.rlEnable();
   toast(r?.ok ? (r.already ? '✅ Déjà activé' : '✅ Activé : redémarre Rocket League une fois') : r?.error ?? 'Activation impossible'); paintSettings();
