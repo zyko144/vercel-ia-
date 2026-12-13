@@ -1,15 +1,15 @@
 {
   "name": "history-clips",
   "productName": "History Clips",
-  "version": "0.12.0",
-  "releaseNotes": "⏪ Revoir en jeu : Ctrl+F8 affiche les 20 dernières secondes dans une petite fenêtre par-dessus le jeu, sans quitter la partie. ✨ Micro plus propre : réduction de bruit (clavier, ventilo, souffle), la piste « Micro seul » reste brute pour le montage.",
+  "version": "0.13.0",
+  "releaseNotes": "🎮 Manette PlayStation : reste appuyé 2 secondes sur le pavé tactile pour garder un clip (DualShock 4 et DualSense, USB ou Bluetooth). Réglable dans Paramètres › Raccourcis. 🔔 Notification de clip plus petite et plus discrète.",
   "description": "Garde tes meilleurs moments de jeu : replay en fond, découpe, galerie par jeu et partage sur Discord",
   "main": "src/main.js",
   "type": "module",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-clips.mjs && node test/test-updates.mjs && node test/test-replay.mjs && node test/test-recorder.mjs && node test/test-mediafile.mjs && node test/test-game-art.mjs && node test/test-native.mjs && node test/test-clip-notice.mjs && node test/test-capture-display.mjs && node test/test-capture-recovery.mjs && node test/test-save-flow.mjs",
+    "test": "node test/test-clips.mjs && node test/test-updates.mjs && node test/test-replay.mjs && node test/test-recorder.mjs && node test/test-mediafile.mjs && node test/test-game-art.mjs && node test/test-native.mjs && node test/test-clip-notice.mjs && node test/test-capture-display.mjs && node test/test-capture-recovery.mjs && node test/test-save-flow.mjs && node test/test-pad.mjs",
     "dist": "electron-builder --win",
     "test:media": "node test/test-media.mjs"
   },
@@ -20,6 +20,7 @@
   "dependencies": {
     "electron-updater": "^6.8.9",
     "ffmpeg-static": "^5.2.0",
+    "node-hid": "^3.4.0",
     "qrcode": "^1.5.4"
   },
   "build": {
