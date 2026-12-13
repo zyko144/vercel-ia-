@@ -4,12 +4,9 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https: clip:; media-src clip:; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>History Clips</title>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="quick-support.css"></head>
+<link rel="stylesheet" href="style.css"></head>
 <body data-theme="jaune">
-<div class="neon" aria-hidden="true"></div>
 <aside class="side">
-  <div class="sidebg" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="brandmark"><img src="icon.png" alt="History Clips"><span>History <b>Clips</b></span></div>
   <nav id="nav">
     <button data-v="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
@@ -21,7 +18,6 @@
   <h5>Tes jeux</h5>
   <nav id="games" class="games-nav"></nav>
   <div class="grow"></div>
-  <button type="button" class="launchlink" id="launcherLink" title="Ouvrir History Launcher (ou le télécharger)"><img src="launcher.png" alt="">History Launcher<em>↗</em></button>
   <button class="navlike" data-v="reglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.8H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.8-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-1.2 2.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Paramètres</button>
   <button class="profile" id="profile" title="Mon compte"><span class="avatar" id="avatar">?</span><div><b id="pName">Invité</b><small id="pSub">Se connecter</small></div></button>
 </aside>
@@ -30,12 +26,10 @@
   <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="search" type="search" placeholder="Rechercher un clip, un jeu…" autocomplete="off"></label>
   <span class="pill" id="replayPill" title="État du replay"><b></b><span></span></span>
   <button type="button" class="updpill" id="updPill" hidden></button>
-  <button type="button" class="btn play sm" id="saveNow">🎬 Garder un clip</button>
-  <button type="button" class="dcbtn" id="discordBtn" title="Rejoindre le serveur Discord History Clips"><svg class="dc" viewBox="0 0 24 24"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.6 1.3a18.3 18.3 0 0 0-5.6 0L8.6 3a19.7 19.7 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18.1a19.9 19.9 0 0 0 6 3l1.3-2a12.9 12.9 0 0 1-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.7-3.7-13.7zM8.3 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm7.4 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg></button>
+  <button type="button" class="btn ghost sm" id="mobileBtn" title="Voir mes clips sur mon téléphone">📱 Mobile</button><button type="button" class="btn ghost sm" id="recBtn">⏺ Enregistrer</button><button type="button" class="btn play sm" id="saveNow">🎬 Garder un clip</button>
   <div class="winbtns"><button data-win="min" title="Réduire">—</button><button data-win="max" title="Agrandir">▢</button><button data-win="close" class="x" title="Fermer (reste près de l’horloge)">✕</button></div>
 </header>
 
-<div id="ambient" aria-hidden="true"></div>
 <main id="main">
   <section class="view on" id="v-home"></section>
   <section class="view" id="v-list"><div class="list-head"><h1 id="listTitle">Mes clips</h1><button type="button" class="btn sm" id="bestOfBtn" title="Assemble tes meilleurs clips des 7 derniers jours (favoris d’abord)">⭐ Best-of de la semaine</button><button type="button" class="btn sm" id="statsBtn" title="Combien de fois tes liens ont été vus">📊 Vues</button><button type="button" class="btn sm" id="montageBtn" title="Choisis plusieurs clips et assemble-les en un seul">🎞 Montage</button><div class="seg" id="sort"><button data-s="new" class="on">Récents</button><button data-s="old">Anciens</button><button data-s="big">Plus lourds</button></div></div><div class="grid" id="grid"></div></section>
@@ -45,7 +39,7 @@
     <div class="list-head"><h1>Paramètres</h1></div>
     <div class="setwrap">
       <nav class="setnav" id="setnav">
-        <button data-p="rec" class="on">🎬 Enregistrement</button><button data-p="perf">⚡ Performance</button><button data-p="keys">⌨ Raccourcis</button>
+        <button data-p="rec" class="on">🎬 Enregistrement</button><button data-p="perf">⚡ Performance</button><button data-p="auto">🤖 Clips auto</button><button data-p="keys">⌨ Raccourcis</button>
         <button data-p="disk">📁 Stockage</button><button data-p="look">🎨 Apparence</button><button data-p="acct">👤 Compte</button><button data-p="about">⬆ Mises à jour</button>
       </nav>
       <div class="setpanes">
@@ -54,14 +48,17 @@
           <label class="toggle"><input type="checkbox" id="sReplay"><span></span>Replay actif (garde les dernières secondes quand tu appuies sur ta touche)</label>
           <div class="row"><span>Ce qui est filmé</span><div class="seg" id="sSource"><button data-val="screen">🖥 Écran entier</button><button data-val="game">🎮 Le jeu seulement</button></div></div>
           <div class="row"><span>Durée d’un clip</span><select id="sSeconds"><option value="15">15 secondes</option><option value="30">30 secondes</option><option value="60">1 minute</option><option value="120">2 minutes</option></select></div>
-          <div class="row"><span>Qualité</span><select id="sHeight"><option value="720">720p (léger)</option><option value="1080">1080p</option><option value="1440">1440p (lourd)</option></select></div>
-          <div class="row"><span>Compression vidéo</span><select id="sQuality"><option value="high">Détails élevés (plus d’espace)</option><option value="standard">Standard (fichiers plus légers)</option></select></div>
-          <p class="fine">Détails élevés privilégie les textures et les mouvements rapides. En 1080p60 natif, environ 300 Mo par minute, selon la scène. Ce mode ne change pas la résolution choisie.</p>
-          <div class="row"><span>Images par seconde</span><select id="sFps"><option value="30">30 i/s (léger)</option><option value="60">60 i/s (fluide)</option></select></div>
+          <div class="row"><span>Qualité</span><select id="sHeight"><option value="0">Native (taille de l’écran, la plus nette)</option><option value="720">720p (léger)</option><option value="1080">1080p</option><option value="1440">1440p (lourd)</option></select></div>
+          <div class="row"><span>Compression vidéo</span><select id="sQuality"><option value="ultra">Ultra · qualité constante type Medal (recommandé)</option><option value="high">Détails élevés (plus d’espace)</option><option value="standard">Standard (fichiers plus légers)</option></select></div>
+          <div class="row"><span>Format vidéo</span><select id="sCodec"><option value="h264">H.264 (lisible partout)</option><option value="hevc">H.265 / HEVC (plus net, même taille)</option></select></div>
+          <p class="fine">Ultra garde le même niveau de détail à chaque image, même quand la caméra tourne vite (Rocket League, FPS). Compte environ 400 à 600 Mo par minute en 1080p60. H.265 donne une image plus nette pour la même taille si ta carte graphique le gère.</p>
+          <div class="row"><span>Images par seconde</span><select id="sFps"><option value="30">30 i/s (léger)</option><option value="60">60 i/s (fluide)</option><option value="120">120 i/s (écran 120 Hz+, plus lourd)</option></select></div>
           <p class="fine" id="captureStats" role="status">La cadence mesurée apparaît pendant la capture native.</p>
           <label class="toggle"><input type="checkbox" id="sAudio"><span></span>Enregistrer le son du PC</label>
           <div class="row"><span>Volume jeu et musique dans le clip</span><span class="rng"><input type="range" id="sGameVol" min="0" max="200" step="10"><output id="oGameVol">100 %</output></span></div>
           <label class="toggle"><input type="checkbox" id="sMic"><span></span>Enregistrer mon micro (sur une piste à part : coupable au montage)</label>
+          <div class="row"><span>Micro utilisé</span><select id="sMicDev"><option value="">Micro par défaut de Windows</option></select></div>
+          <div class="row"><span>Tester le micro <small class="fine" id="micInfo">parle pendant 5 s</small></span><span class="meter"><i id="micLvl"></i></span><button type="button" class="btn sm" id="micTest">🎙 Tester</button></div>
           <div class="row"><span>Volume du micro dans le clip</span><span class="rng"><input type="range" id="sMicVol" min="0" max="200" step="10"><output id="oMicVol">100 %</output></span></div>
           <p class="fine">Audio à 48 kHz : musique stéréo préservée, sans réduction de bruit ni gain automatique. Avec le micro, le MP4 conserve aussi les pistes micro seul et jeu + musique seuls, à leur volume d’origine.</p>
           <label class="toggle"><input type="checkbox" id="sSound"><span></span>Petit son de confirmation quand un clip est gardé</label>
@@ -70,14 +67,24 @@
           <h3>⚡ Performance <small>(pour ne pas perdre de FPS en jeu)</small></h3>
           <label class="toggle"><input type="checkbox" id="sOnlyGame"><span></span>Enregistrer seulement quand un jeu est en plein écran (0 ressource utilisée le reste du temps)</label>
           <label class="toggle"><input type="checkbox" id="sPriority"><span></span>Priorité au jeu pendant les exports et le montage</label>
-          <div class="row"><span>Réglage rapide</span><div class="seg" id="sPreset"><button data-val="perf">🚀 Max FPS (720p 30)</button><button data-val="eq">⚖ Équilibré (1080p 60)</button><button data-val="qual">💎 Qualité (1440p 60)</button></div></div>
+          <div class="row"><span>Réglage rapide</span><div class="seg" id="sPreset"><button data-val="perf">🚀 Max FPS (720p 30)</button><button data-val="eq">⚖ Équilibré (1080p 60)</button><button data-val="qual">💎 Qualité max (native 60, Ultra)</button></div></div>
           <p class="fine">L’encodage utilise la carte graphique quand elle le permet. Le mode « Max FPS » coûte le moins en jeu.</p>
+        </div>
+        <div class="pane glass" data-p="auto">
+          <h3>🤖 Clips auto <small>(les actions sont détectées toutes seules)</small></h3>
+          <label class="toggle"><input type="checkbox" id="sAutoGoal"><span></span>⚽ Rocket League : garder un clip à chacun de mes buts</label>
+          <label class="toggle"><input type="checkbox" id="sAutoMore"><span></span>Aussi mes passes décisives et arrêts décisifs (jamais les démolitions)</label>
+          <div class="row"><span id="rlStatus" class="fine">Détection Rocket League : lance une partie pour vérifier.</span><button type="button" class="btn sm" id="rlEnable">Activer dans Rocket League</button></div>
+          <p class="fine">Utilise l’API officielle de Rocket League (« Stats API ») : rien n’est injecté dans le jeu, aucun risque de ban. Après l’activation, redémarre Rocket League une fois.</p>
+          <label class="toggle"><input type="checkbox" id="sAutoPeaks"><span></span>🔥 Marquer les moments forts dans chaque clip (tous les jeux, repérés au son)</label>
+          <p class="fine">Les moments forts et les actions apparaissent en rouge sur la frise du lecteur : un clic t’y amène.</p>
         </div>
         <div class="pane glass" data-p="keys">
           <h3>⌨ Raccourcis <small>(clique puis appuie sur la touche ou la combinaison voulue)</small></h3>
           <div class="row"><span>🎬 Garder un clip</span><button type="button" class="btn ghost sm" data-hk="hotClip"></button></div>
           <div class="row"><span>📸 Capture d’écran</span><button type="button" class="btn ghost sm" data-hk="hotShot"></button></div>
           <div class="row"><span>📍 Marqueur (kill, victoire…) dans le clip</span><button type="button" class="btn ghost sm" data-hk="hotMark"></button></div>
+          <div class="row"><span>⏺ Enregistrer / arrêter la session</span><button type="button" class="btn ghost sm" data-hk="hotRec"></button></div>
         </div>
         <div class="pane glass" data-p="disk">
           <h3>📁 Stockage</h3>
@@ -97,8 +104,6 @@
           <h3>⬆ Mises à jour</h3>
           <p id="sVer" class="fine"></p>
           <div class="row"><span id="updStatus">Les mises à jour s’installent toutes seules.</span><button type="button" class="btn sm" id="updCheck">Rechercher</button></div>
-          <button type="button" class="btn sm" id="openReview">⭐ Donner mon avis</button>
-          <button type="button" class="linkbtn" id="openSite">Site de History Clips</button>
         </div>
       </div>
     </div>
@@ -110,8 +115,6 @@
     <img src="icon.png" alt="" class="authlogo">
     <h1>Bienvenue sur <span>History Clips</span></h1>
     <p class="sub">Garde tes meilleurs moments de jeu en un appui.</p>
-    <button type="button" class="btn play big" id="authLauncher"><img src="icon.png" alt="">Se connecter avec History Launcher</button>
-    <div class="or"><span>ou</span></div>
     <div class="tabs" id="authTabs"><button data-auth="connexion" class="on">Se connecter</button><button data-auth="inscription">Créer un compte</button></div>
     <form id="authForm" autocomplete="on">
       <label class="field" id="pseudoField" hidden><span>Pseudo</span><input id="aPseudo" autocomplete="nickname" maxlength="20" placeholder="Ton pseudo"></label>
@@ -129,16 +132,16 @@
       <button type="button" class="linkbtn" id="stepBack">Retour</button>
     </form>
     <div class="authpair" id="authPair" hidden><h2 id="pairTitle">💻 Connexion avec un autre PC</h2><p class="sub" id="pairText">Sur History Launcher déjà connecté : clique sur ton nom en bas à gauche › <b>Connecter un autre PC</b>, puis entre ce code.</p><div class="paircode" id="pairCode">····-····</div><small class="hint">Valable 5 minutes.</small><button type="button" class="linkbtn" id="pairBack">Retour</button></div>
-    <div class="authlinks"><button class="linkbtn" type="button" id="authPairBtn">💻 Avec un code (autre PC)</button><button class="linkbtn" type="button" id="authForgot">Mot de passe oublié ?</button><button class="linkbtn" type="button" id="authSkip">Continuer sans compte</button></div>
+    <div class="authlinks"><button class="linkbtn" type="button" id="authForgot">Mot de passe oublié ?</button><button class="linkbtn" type="button" id="authSkip">Continuer sans compte</button></div>
   </div>
 </section>
 
 <dialog id="viewer" class="viewer">
-  <div class="vhead"><h2 id="vTitle"></h2><button type="button" class="x" data-close>✕</button></div>
+  <div class="vhead"><h2 id="vTitle"></h2><div class="vtools"><button type="button" class="ib" id="vFav" title="Favori">☆</button><button type="button" class="ib" id="vRename" title="Renommer">✏</button><button type="button" class="ib" id="vFolder" title="Ouvrir le dossier">📁</button><button type="button" class="ib danger" id="vDelete" title="Supprimer">🗑</button><button type="button" class="ib x" data-close title="Fermer">✕</button></div></div>
   <p id="vStatus" class="fine" role="status" hidden></p>
   <video id="vVideo" controls></video><img id="vImg" alt="" hidden>
   <div class="trim glass" id="trim">
-    <div class="trimhead"><b>✂ Découper</b><span class="hint">Glisse les poignées jaunes · <kbd>I</kbd> début ici · <kbd>O</kbd> fin ici · <kbd>Espace</kbd> lecture</span><span class="tsel" id="tSel"></span></div>
+    <div class="trimhead"><b>✂ Découper</b><span class="tsel" id="tSel"></span><span class="hint"><kbd>I</kbd> début · <kbd>O</kbd> fin · <kbd>Espace</kbd> lecture</span></div>
     <div class="tl" id="tl">
       <div class="strip" id="strip"></div>
       <div class="shade l" id="shadeL"></div><div class="shade r" id="shadeR"></div>
@@ -146,25 +149,25 @@
       <div class="ph" id="tlPh"></div>
     </div>
     <div class="trimbar">
-      <span class="tc" id="oStart">0,0 s</span>
-      <button type="button" class="btn sm" id="setA">⏮ Début ici</button>
+      <button type="button" class="btn sm" id="setA" title="Début à la position actuelle (I)">⇤ <span class="tc" id="oStart">0,0 s</span></button>
       <button type="button" class="btn sm" id="playSel">▶ Lire la sélection</button>
-      <button type="button" class="btn sm" id="setB">Fin ici ⏭</button>
-      <span class="tc" id="oEnd">0,0 s</span>
-      <button type="button" class="btn sm ghost" id="resetSel">↺ Tout</button>
-      <button type="button" class="btn play" id="doTrim">✂ Découper…</button>
+      <button type="button" class="btn sm" id="setB" title="Fin à la position actuelle (O)"><span class="tc" id="oEnd">0,0 s</span> ⇥</button>
+      <button type="button" class="btn sm ghost" id="resetSel" title="Tout sélectionner">↺</button>
+      <button type="button" class="btn play" id="doTrim">✂ Couper</button>
     </div>
   </div>
   <div class="vbar">
-    <button type="button" class="btn play" id="vDiscord">📤 Discord</button>
-    <button type="button" class="btn" id="vExport">⬇ Exporter en MP4</button>
-    <button type="button" class="btn" id="vVertical">📱 Vertical</button>
-    <button type="button" class="btn" id="vLink">🔗 Lien</button>
-    <button type="button" class="btn" id="vCopy" hidden>📋 Copier l’image</button>
-    <button type="button" class="btn ghost" id="vFav">⭐ Favori</button>
-    <button type="button" class="btn ghost" id="vRename">✏ Renommer</button>
-    <button type="button" class="btn ghost" id="vFolder">📁 Dossier</button>
-    <button type="button" class="btn ghost danger" id="vDelete">🗑 Supprimer</button>
+    <div class="vgroup"><small>Partager</small>
+      <button type="button" class="btn play" id="vDiscord">📤 Discord</button>
+      <button type="button" class="btn" id="vLink">🔗 Lien</button>
+      <button type="button" class="btn" id="vCopy" hidden>📋 Copier</button>
+    </div>
+    <div class="vgroup"><small>Créer</small>
+      <button type="button" class="btn" id="vVertical">📱 TikTok / Shorts</button>
+      <button type="button" class="btn" id="vGif">🎞 GIF</button>
+      <button type="button" class="btn" id="vCompress">🗜 Léger (10 Mo)</button>
+      <button type="button" class="btn" id="vExport">⬇ Enregistrer sous</button>
+    </div>
   </div>
 </dialog>
 

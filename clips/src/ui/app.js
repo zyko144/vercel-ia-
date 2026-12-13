@@ -1,4 +1,3 @@
-import { initQuickSupport } from './quick-support.js';
 // Interface de History Clips : accueil, galerie, jeux (avec leurs images), lecteur + découpe, Discord, compte, réglages.
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -8,10 +7,10 @@ const sec = (s) => `${Number(s).toFixed(1).replace('.', ',')} s`;
 const STEAM = (id, f) => `https://cdn.akamai.steamstatic.com/steam/apps/${id}/${f}`;
 // Aperçu dans un navigateur (sans l'appli) : quelques clips d'exemple
 const DEMO = {
-  list: async () => [['Rocket League', 3], ['FiveM', 2], ['Fortnite', 1]].flatMap(([g, n], i) => Array.from({ length: n }, (_, k) => ({ token: `${i}${k}`, game: g, name: `${g} ${k + 1}`, at: Date.now() - (i * 3 + k) * 3_600_000, size: 42e6, image: false, fav: k === 0, url: '' }))),
+  list: async () => [['Rocket League', 3], ['FiveM', 2], ['Fortnite', 1]].flatMap(([g, n], i) => Array.from({ length: n }, (_, k) => ({ marks: k === 1 ? [4, 12] : [], token: `${i}${k}`, game: g, name: i === 0 && k === 0 ? 'Rocket League 2026-12-13 23-41-07 (but)' : `${g} ${k + 1}`, at: Date.now() - (i * 3 + k) * 3_600_000, size: 42e6, image: false, fav: k === 0, url: '' }))),
   art: async () => ({ 'Rocket League': { img: STEAM(252950, 'header.jpg'), logo: STEAM(252950, 'logo.png'), hero: STEAM(252950, 'library_hero.jpg') }, FiveM: { img: STEAM(271590, 'header.jpg'), logo: STEAM(271590, 'logo.png'), hero: STEAM(271590, 'library_hero.jpg') }, Fortnite: {} }),
-  settings: async () => ({ hotMark: 'F7', replay: true, rec: 'on', inGame: 'Rocket League', seconds: 30, height: 1080, fps: 60, audio: true, sound: true, source: 'screen', onlyGame: true, gamePriority: true, maxGB: 0, theme: 'jaune', hotClip: 'F8', hotShot: 'F9', autostart: true, dir: 'C:\\Users\\toi\\Videos\\History Clips', version: 'démo' }),
-  account: async () => ({ compte: { pseudo: 'Alex' } }), setSettings: async () => ({ ok: true }), updGet: async () => ({ state: 'idle' }),
+  settings: async () => ({ rl: { state: 'on', me: 'Ath', ini: 'active' }, hotMark: 'F7', hotRec: 'F10', quality: 'ultra', codec: 'h264', session: null, replay: true, rec: 'on', inGame: 'Rocket League', seconds: 30, height: 1080, fps: 60, audio: true, sound: true, source: 'screen', onlyGame: true, gamePriority: true, maxGB: 0, theme: 'jaune', hotClip: 'F8', hotShot: 'F9', autostart: true, dir: 'C:\\Users\\toi\\Videos\\History Clips', version: 'démo' }),
+  account: async () => ({ compte: { pseudo: 'Alex' } }), mobile: async () => ({ on: true, url: 'http://192.168.1.24:47321/m/k3y-secr3t/', qr: 'icon.png' }), setSettings: async () => ({ ok: true }), updGet: async () => ({ state: 'idle' }),
 };
 const api = new Proxy(window.hc ?? DEMO, { get: (t, k) => t[k] ?? (typeof k === 'string' && k.startsWith('on') ? () => {} : async () => null) });
 const toast = (m) => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3200); };
@@ -37,7 +36,7 @@ const gbg = g => `background:${gameBackground(g) ? `linear-gradient(#0006,#0006)
 function card(c) {
   if (c.pending) return `<button class="card glass pending" disabled aria-busy="true"><div class="thumb"><span class="pending-label">🎬 ${esc(c.stage)}</span><span class="tag">${gico(c.game)}${esc(c.game)}</span></div><div class="info"><b>Clip pris · préparation en cours</b><small>Disponible à la fin de la sauvegarde</small></div></button>`;
   const poster = !c.url && art[c.game]?.img ? ` style="background-image:url('${esc(art[c.game].img)}')"` : '';
-  return `<button class="card glass" data-t="${esc(c.token)}"><div class="thumb"${poster}>${c.image ? `<img src="${esc(c.url)}" alt="" loading="lazy" decoding="async">` : c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy" decoding="async">` : ''}<span class="tag">${gico(c.game)}${esc(c.game)}</span>${c.fav ? '<span class="star">⭐</span>' : ''}${c.image ? '<span class="dur">📸</span>' : ''}</div>
+  return `<button class="card glass" data-t="${esc(c.token)}"><div class="thumb"${poster}>${c.image ? `<img src="${esc(c.url)}" alt="" loading="lazy" decoding="async">` : c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy" decoding="async">` : ''}<span class="tag">${gico(c.game)}${esc(c.game)}</span>${c.fav ? '<span class="star">⭐</span>' : ''}${c.image ? '<span class="dur">📸</span>' : ''}${(() => { const k = /\((but|passe décisive|arrêt décisif|session)\)/i.exec(c.name)?.[1]; return k ? `<span class="auto">${{ session: '⏺' }[k.toLowerCase()] ?? (/but|triplé/i.test(k) ? '⚽' : '🔥')} ${esc(k)}</span>` : c.marks?.length ? `<span class="auto">🔥 ${c.marks.length}</span>` : ''; })()}</div>
     <div class="info"><b>${esc(c.name)}</b><small>${when(c.at)} · ${size(c.size)}</small></div></button>`;
 }
 const emptyMsg = (t = 'Aucun clip ici pour l’instant') => `<div class="empty"><b>${t}</b>En jeu, appuie sur ${keyText(settings.hotClip ?? 'F8')} pour garder les ${settings.seconds ?? 30} dernières secondes.</div>`;
@@ -77,8 +76,6 @@ function show(v, g = null) {
   document.querySelectorAll('#games [data-g]').forEach((b) => b.classList.toggle('on', v === 'game' && b.dataset.g === g));
   const panel = ['tout', 'favs', 'captures'].includes(v) ? 'list' : v;
   document.querySelectorAll('.view').forEach((s) => s.classList.toggle('on', s.id === `v-${panel}`));
-  const amb = v === 'game' ? art[g]?.hero ?? art[g]?.img : null;
-  $('ambient').style.setProperty('--amb', amb ? `url('${amb}')` : 'none'); $('ambient').classList.toggle('on', Boolean(amb));
   if (v === 'reglages') paintSettings();
   render(); $('main').scrollTop = 0;
 }
@@ -166,9 +163,9 @@ function openViewer(c) {
   releaseClipMedia(); cur = c;
   $('vStatus').hidden = true;
   $('vTitle').textContent = `${c.name} · ${c.game}`;
-  $('vImg').hidden = !c.image; $('vVideo').hidden = c.image; $('trim').hidden = c.image; $('vExport').hidden = c.image; $('vCopy').hidden = !c.image;
+  $('vImg').hidden = !c.image; $('vVideo').hidden = c.image; $('trim').hidden = c.image; $('vExport').hidden = c.image; $('vCopy').hidden = !c.image; $('vGif').hidden = c.image; $('vCompress').hidden = c.image; $('vVertical').hidden = c.image; document.querySelectorAll('.vgroup')[1].hidden = c.image;
   if (c.image) $('vImg').src = c.url; else { $('vVideo').src = c.url; $('vVideo').load(); $('vVideo').play().catch(e => { if (cur === c && e.name !== 'AbortError') { $('vStatus').hidden = false; $('vStatus').textContent = 'Clique sur Lecture. Si le clip reste bloqué, ouvre-le depuis son dossier ou réessaie sa réparation.'; } }); }
-  $('vFav').textContent = c.fav ? '⭐ Retirer des favoris' : '⭐ Favori';
+  $('vFav').textContent = c.fav ? '★' : '☆'; $('vFav').classList.toggle('on', Boolean(c.fav));
   $('viewer').showModal();
 }
 // ---------- Découpe : timeline avec poignées, bande d'images, lecture de la sélection ----------
@@ -298,7 +295,7 @@ $('doTrim').addEventListener('click', () => {
     load();
   });
 });
-$('vFav').addEventListener('click', async () => { cur.fav = await api.fav(cur.token); $('vFav').textContent = cur.fav ? '⭐ Retirer des favoris' : '⭐ Favori'; load(); });
+$('vFav').addEventListener('click', async () => { cur.fav = await api.fav(cur.token); $('vFav').textContent = cur.fav ? '★' : '☆'; $('vFav').classList.toggle('on', Boolean(cur.fav)); toast(cur.fav ? '⭐ Ajouté aux favoris' : 'Retiré des favoris'); load(); });
 $('vRename').addEventListener('click', () => ask('✏ Renommer le clip', `<input type="text" id="mName" maxlength="80" value="${esc(cur.name)}">`, async () => { await api.rename(cur.token, $('mName').value); $('vTitle').textContent = `${$('mName').value} · ${cur.game}`; load(); }));
 $('vFolder').addEventListener('click', () => api.open(cur.token, 'folder'));
 $('vCopy').addEventListener('click', async () => toast((await api.copy(cur.token)) ? '📋 Image copiée' : 'Copie impossible'));
@@ -347,6 +344,17 @@ async function shareLink(c) {
   toast(r?.ok ? '🔗 Lien copié ! Colle-le où tu veux (valable 7 jours)' : r?.error ?? 'Lien impossible');
 }
 $('vVertical').addEventListener('click', () => vertical(cur));
+$('vGif').addEventListener('click', async () => {
+  const c = cur, full = !dur || (tA < 0.05 && tB > dur - 0.05);
+  toast(full ? '🎞 GIF des 15 premières secondes… (choisis un passage avec les poignées pour le viser)' : '🎞 Création du GIF…');
+  const r = await clipAction(c, () => api.gif(c.token, full ? 0 : tA, full ? null : tB));
+  toast(r?.ok ? '🎞 GIF prêt (dans le même dossier)' : r?.error ?? 'GIF impossible');
+});
+$('vCompress').addEventListener('click', async () => {
+  const c = cur; toast('🗜 Compression pour Discord…');
+  const r = await clipAction(c, () => api.compress(c.token));
+  toast(r?.ok ? `🗜 Version Discord prête : ${String(r.mb ?? '').replace('.', ',')} Mo` : r?.error ?? 'Compression impossible'); if (r?.ok) load();
+});
 $('vLink').addEventListener('click', () => shareLink(cur));
 
 // ---------- Montage : choisir plusieurs clips dans l'ordre, puis les assembler ----------
@@ -386,8 +394,8 @@ $('bestOfBtn').addEventListener('click', async () => {
 });
 
 // ---------- Discord et History Launcher ----------
-$('discordBtn').addEventListener('click', async () => { toast('🎮 Ouverture du serveur Discord…'); await api.discordInvite(); });
-$('launcherLink').addEventListener('click', async () => { const has = await api.launcher(); toast(has ? '🚀 Ouverture de History Launcher…' : '⬇ Page de téléchargement de History Launcher'); });
+$('discordBtn')?.addEventListener('click', async () => { toast('🎮 Ouverture du serveur Discord…'); await api.discordInvite(); });
+$('launcherLink')?.addEventListener('click', async () => { const has = await api.launcher(); toast(has ? '🚀 Ouverture de History Launcher…' : '⬇ Page de téléchargement de History Launcher'); });
 
 // ---------- Clic droit sur un clip ----------
 const menu = document.createElement('div'); menu.className = 'ctx glass'; menu.hidden = true; document.body.append(menu);
@@ -418,6 +426,20 @@ addEventListener('blur', (e) => { if (e.target === window) menu.hidden = true; }
 addEventListener('keydown', (e) => { if (e.key === 'Escape') menu.hidden = true; });
 
 // Petite fenêtre : ok() pour « Valider », pick(valeur) pour les boutons data-to
+// ---------- Mobile : QR code à scanner, galerie sur le téléphone ----------
+async function showMobile() {
+  const m = await api.mobile() ?? { on: false };
+  const body = !m.on
+    ? `<p class="fine">Regarde tes clips sur ton téléphone, en qualité d’origine, avec les mêmes catégories que sur le PC. Le téléphone doit être sur le <b>même Wi-Fi</b> que le PC.</p><div class="choice"><button type="button" class="btn play" data-to="on">📱 Activer l’accès mobile<small>Windows peut demander d’autoriser History Clips : accepte pour les réseaux privés</small></button></div>`
+    : m.url
+      ? `<div class="mobileqr"><img src="${m.qr}" alt="QR code"><div><p><b>Scanne avec l’appareil photo de ton téléphone</b></p><p class="fine">Ou tape cette adresse dans le navigateur :</p><code>${esc(m.url)}</code><p class="fine">Astuce : « Ajouter à l’écran d’accueil » pour l’ouvrir comme une appli. Le lien est secret : ne le partage pas.</p></div></div><div class="choice"><button type="button" class="btn ghost" data-to="reset">🔑 Changer le lien secret</button><button type="button" class="btn ghost danger" data-to="off">Désactiver</button></div>`
+      : '<p class="fine">Aucun réseau Wi-Fi ou Ethernet trouvé sur ce PC.</p><div class="choice"><button type="button" class="btn ghost" data-to="off">Désactiver</button></div>';
+  ask('📱 Tes clips sur mobile', body, null, async v => {
+    await setP(v === 'on' ? { mobile: true } : v === 'off' ? { mobile: false } : { mobileReset: true }, v === 'on' ? '📱 Accès mobile activé' : v === 'off' ? 'Accès mobile coupé' : '🔑 Nouveau lien créé : rescanne le QR code');
+    if (v !== 'off') setTimeout(showMobile, 300);
+  });
+}
+$('mobileBtn').addEventListener('click', showMobile);
 function ask(title, html, ok, pick) {
   $('modalBox').innerHTML = `<div class="vhead"><h2>${title}</h2><button type="button" class="x" data-close>✕</button></div>${html}${ok ? '<div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn play" id="mOk">Valider</button></div>' : ''}`;
   $('modal').showModal();
@@ -436,7 +458,7 @@ let authMode = 'connexion'; let ticket2fa = null; let pairTimer = null;
 function openAuth() { $('auth').hidden = false; authView('form'); }
 function authView(which) {
   $('authForm').hidden = which !== 'form'; $('authTabs').hidden = which !== 'form'; $('authStep').hidden = which !== '2fa'; $('authPair').hidden = which !== 'pair';
-  document.querySelector('.authlinks').hidden = which !== 'form'; $('authLauncher').hidden = which !== 'form'; document.querySelector('.or').hidden = which !== 'form';
+  document.querySelector('.authlinks').hidden = which !== 'form'; 
   if (which !== 'pair') clearInterval(pairTimer);
 }
 $('authTabs').addEventListener('click', (e) => {
@@ -469,7 +491,7 @@ function pollPair() {
   clearInterval(pairTimer);
   pairTimer = setInterval(async () => { const r = await api.pairPoll(); if (r?.ok) { clearInterval(pairTimer); done(r.compte); } else if (r?.status === 410) { clearInterval(pairTimer); $('pairText').textContent = 'Code expiré, recommence.'; } }, 2500);
 }
-$('authPairBtn').addEventListener('click', async () => {
+$('authPairBtn')?.addEventListener('click', async () => {
   authView('pair'); $('pairTitle').textContent = '💻 Connexion avec un autre PC'; $('pairCode').textContent = '····-····';
   const r = await api.pairStart(); if (r?.code) { $('pairCode').textContent = r.code; pollPair(); } else $('pairText').textContent = r?.error ?? 'Serveur injoignable.';
 });
@@ -481,8 +503,8 @@ async function linkLauncher() {
   if (r?.noLauncher) { $('pairText').innerHTML = 'History Launcher n’est pas installé sur ce PC : connecte-toi avec ton e-mail, ou avec un code depuis un autre PC.'; $('pairCode').textContent = '—'; }
   else $('pairText').textContent = r?.error ?? 'Connexion pas validée : ouvre History Launcher et connecte-toi, puis réessaie.';
 }
-$('authLauncher').addEventListener('click', linkLauncher);
-api.onLinkLauncher(linkLauncher);
+$('authLauncher')?.addEventListener('click', linkLauncher);
+
 function done(c) { compte = c ?? compte; $('auth').hidden = true; paintProfile(); toast(`👤 Connecté${compte?.pseudo ? ` : ${compte.pseudo}` : ''}`); if (view === 'reglages') paintSettings(); }
 function paintProfile() {
   $('pName').textContent = compte?.pseudo ?? 'Invité'; $('pSub').textContent = compte ? 'Compte History' : 'Se connecter';
@@ -501,7 +523,12 @@ async function paintSettings() {
   const s = settings;
   $('captureStats').textContent = s.captureBackend === 'native' && s.captureStats ? `Encodeur : ${Math.round(s.captureStats.fps)} i/s mesurées (cible ${s.fps})` : s.nativeFailure ? 'Mode compatible actif après une interruption de capture : la fluidité peut être réduite.' : 'La cadence mesurée apparaît pendant la capture native.';
   $('sReplay').checked = s.replay; $('sSeconds').value = String(s.seconds); $('sHeight').value = String(s.height); $('sFps').value = String(s.fps);
-  $('sQuality').value = s.quality ?? 'high';
+  void fillMics(s.micId ?? '');
+  $('sAutoGoal').checked = s.autoGoal !== false; $('sAutoMore').checked = s.autoMore !== false; $('sAutoPeaks').checked = s.autoPeaks !== false;
+  const rl = s.rl ?? {};
+  $('rlStatus').textContent = rl.state === 'on' ? `✅ Rocket League connecté${rl.me ? ` · joueur : ${rl.me}` : ''}` : rl.ini === 'active' ? '✅ Activé dans Rocket League (se connecte pendant tes parties)' : rl.ini === 'à activer' ? '⚠ Pas encore activé dans Rocket League' : 'Lance Rocket League une fois en plein écran pour que Clips le trouve.';
+  $('rlEnable').hidden = rl.ini === 'active' || rl.state === 'on';
+  $('sQuality').value = s.quality ?? 'ultra'; $('sCodec').value = s.codec ?? 'h264';
   $('sAudio').checked = s.audio; $('sMic').checked = Boolean(s.mic); $('sMicVol').value = String(s.micVol ?? 100); $('oMicVol').textContent = `${s.micVol ?? 100} %`; $('sSound').checked = s.sound; $('sOnlyGame').checked = s.onlyGame; $('sPriority').checked = s.gamePriority; $('sAuto').checked = s.autostart;
   $('sGameVol').value = String(s.gameVol ?? 100); $('oGameVol').textContent = `${s.gameVol ?? 100} %`;
   $('sMax').value = String(s.maxGB ?? 0); $('sDir').textContent = s.dir; $('sVer').textContent = `History Clips ${s.version}`;
@@ -514,7 +541,41 @@ async function paintSettings() {
 const setP = async (p, msg) => { const r = await api.setSettings(p); if (r?.ok === false) toast(r.error); else if (msg) toast(msg); settings = await api.settings() ?? settings; paintPill(); render(); return r; };
 $('sReplay').addEventListener('change', (e) => setP({ replay: e.target.checked }, e.target.checked ? '🔴 Replay actif' : '⏸ Replay en pause'));
 $('sQuality').addEventListener('change', e => setP({ quality: e.target.value }, '✅ Qualité de compression enregistrée'));
+$('sCodec').addEventListener('change', e => setP({ codec: e.target.value }, e.target.value === 'hevc' ? '✅ H.265 activé (repli auto en H.264 si la carte ne le gère pas)' : '✅ H.264 activé'));
 for (const [id, k] of [['sSeconds', 'seconds'], ['sHeight', 'height'], ['sFps', 'fps'], ['sMax', 'maxGB']]) $(id).addEventListener('change', (e) => setP({ [k]: Number(e.target.value) }, '✅ Réglage enregistré'));
+// ---------- Choix et test du micro ----------
+async function fillMics(cur) {
+  const list = (await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? []).filter(d => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  $('sMicDev').innerHTML = '<option value="">Micro par défaut de Windows</option>' + list.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `Micro ${i + 1}`)}</option>`).join('');
+  $('sMicDev').value = list.some(d => d.deviceId === cur) ? cur : '';
+}
+for (const [id, k, on, off] of [['sAutoGoal', 'autoGoal', '⚽ Clip auto de tes buts activé', 'Clip auto des buts coupé'], ['sAutoMore', 'autoMore', '✅ Passes et arrêts décisifs aussi', 'Seulement les buts'], ['sAutoPeaks', 'autoPeaks', '🔥 Moments forts marqués', 'Moments forts non marqués']]) $(id).addEventListener('change', e => setP({ [k]: e.target.checked }, e.target.checked ? on : off));
+$('rlEnable').addEventListener('click', async () => {
+  const r = await api.rlEnable();
+  toast(r?.ok ? (r.already ? '✅ Déjà activé' : '✅ Activé : redémarre Rocket League une fois') : r?.error ?? 'Activation impossible'); paintSettings();
+});
+$('sMicDev').addEventListener('change', e => setP({ micId: e.target.value }, '🎙 Micro choisi : le replay redémarre'));
+$('micTest').addEventListener('click', async () => {
+  const b = $('micTest'); if (b.disabled) return; b.disabled = true;
+  let stream = null, ctx = null;
+  try {
+    const id = $('sMicDev').value;
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, ...(id ? { deviceId: { exact: id } } : {}) } });
+    void fillMics(id);
+    ctx = new AudioContext(); const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize); let peak = 0, live = 0, frames = 0; const end = Date.now() + 5000;
+    $('micInfo').textContent = 'parle maintenant…';
+    await new Promise(done => { const tick = () => {
+      an.getFloatTimeDomainData(buf); const rms = Math.sqrt(buf.reduce((n, v) => n + v * v, 0) / buf.length);
+      peak = Math.max(peak, rms); frames++; if (rms > 0.0001) live++;
+      $('micLvl').style.width = `${Math.min(100, rms * 400)}%`;
+      if (Date.now() < end) requestAnimationFrame(tick); else done();
+    }; tick(); });
+    const ratio = live / Math.max(1, frames);
+    $('micInfo').textContent = peak < 0.003 ? '❌ aucun son : mauvais micro ou micro coupé' : ratio < 0.6 ? '⚠ le son coupe par moments : essaie un autre micro' : '✅ micro OK';
+  } catch { $('micInfo').textContent = '❌ micro inaccessible (autorisation Windows ?)'; }
+  finally { stream?.getTracks().forEach(t => t.stop()); void ctx?.close(); $('micLvl').style.width = '0'; b.disabled = false; }
+});
 $('sMicVol').addEventListener('input', (e) => { $('oMicVol').textContent = `${e.target.value} %`; });
 $('sMicVol').addEventListener('change', (e) => setP({ micVol: Number(e.target.value) }, '🎙 Volume du micro enregistré'));
 $('sGameVol').addEventListener('input', (e) => { $('oGameVol').textContent = `${e.target.value} %`; });
@@ -523,14 +584,14 @@ for (const [id, k] of [['sMic', 'mic'], ['sAudio', 'audio'], ['sSound', 'sound']
 $('sSource').addEventListener('click', async (e) => { const b = e.target.closest('[data-val]'); if (b) { await setP({ source: b.dataset.val }, b.dataset.val === 'game' ? '🎮 Seul le jeu sera filmé' : '🖥 Tout l’écran sera filmé'); paintSettings(); } });
 $('sPreset').addEventListener('click', async (e) => {
   const v = e.target.closest('[data-val]')?.dataset.val; if (!v) return;
-  await setP({ perf: { height: 720, fps: 30 }, eq: { height: 1080, fps: 60 }, qual: { height: 1440, fps: 60 } }[v], '⚡ Réglage appliqué'); paintSettings();
+  await setP({ perf: { height: 720, fps: 30 }, eq: { height: 1080, fps: 60 }, qual: { height: 0, fps: 60, quality: 'ultra' } }[v], '⚡ Réglage appliqué'); paintSettings();
 });
 $('themes').addEventListener('click', async (e) => { const b = e.target.closest('[data-theme]'); if (!b) return; document.body.dataset.theme = b.dataset.theme; await setP({ theme: b.dataset.theme }); paintSettings(); });
 $('sPick').addEventListener('click', async () => { const d = await api.pickFolder(); if (d) { $('sDir').textContent = d; load(); } });
 $('sOpenDir').addEventListener('click', () => api.root());
-$('openSite').addEventListener('click', () => api.site());
+$('openSite')?.addEventListener('click', () => api.site());
 // Avis : note, commentaire et capture facultatifs, ajoutés au bandeau des avis du site
-$('openReview').addEventListener('click', () => {
+$('openReview')?.addEventListener('click', () => {
   let stars = 0; let img = null;
   $('modalBox').innerHTML = `<h2>⭐ Ton avis sur History Clips</h2><p class="fine">Il s’affichera sur le site, avec ton pseudo.</p>
     <div class="rvstars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-rv="${n}">★</button>`).join('')}</div>
@@ -577,7 +638,24 @@ document.querySelectorAll('[data-hk]').forEach((b) => b.addEventListener('click'
   };
   document.addEventListener('keydown', onKey, true);
 }));
+let recTimer = null;
+function paintRec() {
+  const at = settings.session, b = $('recBtn');
+  b.classList.toggle('live', Boolean(at));
+  if (!at) { clearInterval(recTimer); recTimer = null; b.textContent = '⏺ Enregistrer'; return; }
+  const s = Math.max(0, Math.floor((Date.now() - at) / 1000));
+  b.textContent = `⏹ Arrêter · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  recTimer ??= setInterval(paintRec, 1000);
+}
+$('recBtn').addEventListener('click', async () => {
+  const stopping = Boolean(settings.session);
+  if (stopping) toast('⏹ Enregistrement arrêté : préparation de la vidéo…');
+  const r = await api.session();
+  if (r?.ok === false) toast(r.error ?? 'Enregistrement impossible'); else if (!stopping) toast(`⏺ Enregistrement lancé (${keyText(settings.hotRec).replace(/<[^>]+>/g, '')} pour arrêter)`); else if (r?.ok) toast('🎬 Session enregistrée dans tes clips');
+  settings = await api.settings() ?? settings; paintRec();
+});
 function paintPill() {
+  paintRec();
   const rec = settings.rec ?? 'off';
   $('replayPill').classList.toggle('on', rec === 'on'); $('replayPill').classList.toggle('wait', rec === 'wait');
   $('replayPill').querySelector('span').innerHTML = rec === 'on' ? `REC · ${keyText(settings.hotClip)}` : rec === 'wait' ? 'En attente d’un jeu' : settings.replay ? 'Replay…' : 'Replay en pause';
@@ -614,4 +692,4 @@ api.onUpdate(paintUpdate);
   load();
 })();
 
-initQuickSupport(api, 'clips');
+

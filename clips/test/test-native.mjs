@@ -49,3 +49,18 @@ try {
   monitored.stop();
 } finally { Date.now = realNow; }
 console.log('✅ Cadence : relevés fragmentés, FPS, répétitions et pertes mesurées');
+
+// 0.10 : Ultra (qualité constante), H.265, résolution native, 120 i/s.
+const ultraAmd = nativeCaptureArgs({...opts, enc:'h264_amf', quality:'ultra'});
+assert.equal(ultraAmd[ultraAmd.indexOf('-rc')+1], 'cqp', 'AMD Ultra en qualité constante');
+assert.equal(ultraAmd[ultraAmd.indexOf('-quality')+1], 'quality');
+assert.ok(!ultraAmd.includes('-b:v'), 'pas de débit cible qui écrase les scènes rapides');
+const ultraNv = nativeCaptureArgs({...opts, quality:'ultra'});
+assert.equal(ultraNv[ultraNv.indexOf('-cq')+1], '15'); assert.equal(ultraNv[ultraNv.indexOf('-b:v')+1], '0');
+const hevc = nativeCaptureArgs({...opts, enc:'hevc_amf', quality:'ultra'});
+assert.equal(hevc[hevc.indexOf('-profile:v')+1], 'main', 'profil HEVC valide');
+const native = nativeCaptureArgs({...opts, enc:'h264_amf', height:0, width:2560, sourceHeight:1440});
+assert.ok(!native.some(s => s.includes('scale=')), 'résolution native sans redimensionnement');
+assert.ok(nativeCaptureArgs({...opts, fps:120}).some(s => s.includes('framerate=120')));
+assert.ok(!nativeCaptureArgs({...opts, enc:'h264_qsv', quality:'ultra'}).includes('-maxrate'), 'QSV en ICQ pur');
+console.log('✅ Native 0.10 : Ultra, H.265, natif, 120 i/s');

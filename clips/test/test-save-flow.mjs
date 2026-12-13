@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import path from 'node:path';
 import {readFile} from 'node:fs/promises';
 const main=await readFile(new URL('../src/main.js',import.meta.url),'utf8');
-const source=main.slice(main.indexOf('async function saveClipWork(game)'),main.indexOf('/** Clip avec micro'));
+const source=main.slice(main.indexOf('async function saveClipWork(game'),main.indexOf('/** Clip avec micro'));
 for(const native of [false,true]){
  let resumeCopy;const copying=new Promise(r=>resumeCopy=r);let probes=0,active=0,maxActive=0;
  const pending=new Map(),events=[];
@@ -12,7 +12,7 @@ for(const native of [false,true]){
   safeName:x=>x,ROOT:()=>'/fixture',inGame:()=>false,fg:{game:'Test'},captureBackend:native?'native':'compatible',pendingClips:pending,
   notifyClip:(_label,phase='saving')=>events.push(phase),changed:()=>events.push(pending.size?'pending':'ready'),
   mkdir:()=>copying,probe:async()=>{probes++;maxActive=Math.max(maxActive,++active);await new Promise(r=>setImmediate(r));active--;return{audio:true,h264:true,dur:60,start:0};},
-  nativeMixArgs:()=>[],runFfmpeg:async()=>{},withMic:async(_v,_m,_o,_vol,_g,known)=>assert.ok(known.video.h264&&known.mic.audio),
+  markPeaks:async()=>{},nativeMixArgs:()=>[],runFfmpeg:async()=>{},withMic:async(_v,_m,_o,_vol,_g,known)=>assert.ok(known.video.h264&&known.mic.audio),
   toMp4:async()=>{},clean:async()=>{},clipName:()=> 'clip.mp4',rename:async()=>events.push('renamed'),saveSt:async()=>{},prune:async()=>{},rm:async()=>{},
  };
  vm.createContext(context);vm.runInContext(source+'\nglobalThis.save=saveClipWork;',context);

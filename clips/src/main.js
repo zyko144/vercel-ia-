@@ -3,13 +3,16 @@
 // un enregistreur caché qui ne tourne que pendant les parties (option) et passe après le jeu (priorité basse).
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, protocol, safeStorage, screen, session, shell, Tray } from 'electron';
 import { spawn, execFile } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import http from 'node:http';
+import { Readable } from 'node:stream';
+import QRCode from 'qrcode';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import updaterMod from 'electron-updater';
-import { artMatch, artTerm, clipName, encArgs, ffmpegArgs, micMixArgs, nativeMixArgs, gameLabel, isMedia, parseFg, safeName, unpacked, validAccel } from './core.js';
+import { artMatch, artTerm, clipName, compressArgs, enableStatsIni, encArgs, findPeaks, gifArgs, parseRl, ffmpegArgs, micMixArgs, nativeMixArgs, gameLabel, isMedia, parseFg, safeName, unpacked, validAccel } from './core.js';
 
 import { promisify } from 'node:util';
 import { localGameArt } from './gameArt.js';
@@ -38,7 +41,8 @@ fetch('https://zyko144.github.io/vercel-ia-/api.json', { signal: AbortSignal.tim
   if (/^https:\/\/[\w.-]+\.(onrender\.com|vercel\.app|fly\.dev|railway\.app|koyeb\.app|up\.railway\.app)$/.test(u)) API = u;
 }).catch(() => {});
 const SITE = 'https://zyko144.github.io/vercel-ia-/clips/';
-if (!app.requestSingleInstanceLock()) app.quit();
+const firstInstance = app.requestSingleInstanceLock();
+if (!firstInstance) app.quit();
 app.setAppUserModelId('fr.historyia.clips');
 // Sécurité : bac à sable pour toutes les fenêtres, aucune navigation / fenêtre / webview vers l'extérieur,
 // outils développeur fermés dans la version installée (personne ne peut injecter de code dans l'appli)
@@ -55,7 +59,7 @@ app.commandLine.appendSwitch('js-flags', '--max-old-space-size=256');
 protocol.registerSchemesAsPrivileged([{ scheme: 'clip', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 // ---------- Réglages (fichier JSON dans le dossier de l'appli) ----------
-const DEFAULTS = { replay: true, seconds: 30, height: 1080, fps: 60, quality: 'high', audio: true, hotClip: 'F8', hotShot: 'F9', hotMark: 'F7', markers: [], autostart: true, favs: [], names: {},
+const DEFAULTS = { replay: true, seconds: 30, height: 1080, fps: 60, quality: 'ultra', codec: 'h264', audio: true, hotClip: 'F8', hotShot: 'F9', hotMark: 'F7', hotRec: 'F10', autoGoal: true, autoMore: true, autoPeaks: true, actions: {}, markers: [], autostart: true, favs: [], names: {},
   source: 'screen', mic: false, micVol: 100, gameVol: 100, onlyGame: true, gamePriority: true, maxGB: 0, sound: true, theme: 'jaune', art2: {}, exes: {} };
 const SET_FILE = () => path.join(app.getPath('userData'), 'reglages.json');
 let st = { ...DEFAULTS };
@@ -158,6 +162,7 @@ function onForeground(v) {
   fg = { ...v, game: gameLabel(v) };
   const isGame = fg.full && fg.game !== 'Bureau' && !/^(History Clips|History Launcher)$/i.test(fg.game);
   if (isGame && fg.exe) { st.exes[safeName(fg.game)] = fg.exe; }
+  rlWatch();
   if (!st.replay || !st.onlyGame && st.source !== 'game') return;
   if (isGame) {
     clearTimeout(noGameTimer);
@@ -216,7 +221,7 @@ async function setReplay(on, keepSetting = false) {
   if (!src) { recState = 'error:aucun écran trouvé'; changed(); return; }
   recSource = src.id;
   recDisplayId = screen.getAllDisplays().find(d => String(d.id) === String(src.display_id))?.id ?? null;
-  recWin = new BrowserWindow({ show: false, width: 200, height: 100, webPreferences: { preload: path.join(here, 'recorder.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+  recWin = new BrowserWindow({ show: false, width: 200, height: 100, webPreferences: { preload: path.join(here, 'recorder.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
   const me = recWin; recWin.on('closed', () => { if (recWin === me) recWin = null; });
   resetRing();
   await me.loadFile(path.join(here, 'ui', 'recorder.html'));
@@ -224,7 +229,7 @@ async function setReplay(on, keepSetting = false) {
   captureBackend = 'compatible';
   // Mapper l'écran choisi à sa vraie sortie DXGI, même avec plusieurs écrans / GPU.
   if (process.platform === 'win32' && !nativeFailed && src.id.startsWith('screen:')) {
-    const enc = await bestEncoder();
+    const enc = st.codec === 'hevc' ? await hevcEncoder() : await bestEncoder();
     if (generation !== replayGeneration) return;
     if (enc !== 'libx264') {
       const display = screen.getAllDisplays().find(d => String(d.id) === String(src.display_id)), buffer = replayBuffer;
@@ -259,7 +264,7 @@ async function setReplay(on, keepSetting = false) {
     }
   }
   if (generation !== replayGeneration || me.isDestroyed()) return;
-  me.webContents.send('rec:start', src.id, { seconds: st.seconds, height: st.height, fps: st.fps, quality: st.quality, audio: st.audio, mic: st.mic, nativeVideo: captureBackend === 'native' });
+  me.webContents.send('rec:start', src.id, { seconds: st.seconds, height: st.height, fps: st.fps, quality: st.quality, audio: st.audio, mic: st.mic, micId: st.micId || '', nativeVideo: captureBackend === 'native' });
   tray?.setToolTip(`History Clips · replay actif (${st.hotClip} pour garder les ${st.seconds} dernières secondes)`);
 }
 let restarting = null;
@@ -285,9 +290,10 @@ ipcMain.on('rec:state', (e, s) => {
 });
 
 // Chaque session a son dossier : un redémarrage ne peut pas effacer le nouveau replay.
-let replayBuffer = null;
+let replayBuffer = null, recSession = null;
 function resetRing() {
   const old = replayBuffer;
+  if (recSession && recSession.buffer === old) { recSession = null; notify('Enregistrement interrompu', 'Le replay a redémarré (réglage changé ou jeu fermé).'); }
   replayBuffer = recWin ? new ReplayBuffer(path.join(app.getPath('temp'), 'history-clips-replay', randomUUID()), st.seconds, st.fps) : null;
   void old?.close().catch(() => {});
 }
@@ -310,16 +316,19 @@ async function probe(f) {
     p.on('close', () => { clearTimeout(timer); ok(err); }); p.on('error', () => { clearTimeout(timer); ok(''); });
   });
   const d = /Duration: (\d+):(\d+):([\d.]+)/.exec(out); const st0 = /start: ([\d.-]+)/.exec(out);
-  return { dur: d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0, start: st0 ? Number(st0[1]) : 0, audio: /Stream #.*Audio:/.test(out), h264: /Video: h264\b/.test(out) };
+  return { dur: d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0, start: st0 ? Number(st0[1]) : 0, audio: /Stream #.*Audio:/.test(out), h264: /Video: h264\b/.test(out), hevc: /Video: hevc\b/.test(out), tracks: (out.match(/Stream #.*Audio:/g) ?? []).length };
 }
 let savingClip = null;
 const pendingClips = new Map();
-const saveClip = (game) => {
-  if (!savingClip) savingClip = mediaJobs.run(() => saveClipWork(game)).catch(err => { notify('Clip non enregistré', err.message); return { ok: false, error: err.message }; }).finally(() => { savingClip = null; });
+const saveClip = (game, sess = null, tag = '') => {
+  // Un arrêt de session attend la sauvegarde en cours au lieu d’être ignoré.
+  if (sess) return Promise.resolve(savingClip).catch(() => {}).then(() => mediaJobs.run(() => saveClipWork(game, sess))).catch(err => { notify('Enregistrement non sauvegardé', err.message); return { ok: false, error: err.message }; });
+
+  if (!savingClip) savingClip = mediaJobs.run(() => saveClipWork(game, null, tag)).catch(err => { notify('Clip non enregistré', err.message); return { ok: false, error: err.message }; }).finally(() => { savingClip = null; });
   return savingClip;
 };
-async function saveClipWork(game) {
-  if (!recWin || recState !== 'on') {
+async function saveClipWork(game, sess = null, tag = '') {
+  if (!sess && (!recWin || recState !== 'on')) {
     if (!st.replay) { st.replay = true; saveSt(); }
     if (st.onlyGame && !inGame() && !game) return notify('Aucun jeu en cours', 'Le replay démarre tout seul quand un jeu est en plein écran (réglable dans les réglages).');
     if (recWin) await setReplay(false, true);
@@ -328,7 +337,7 @@ async function saveClipWork(game) {
     notify('Replay activé', message);
     return { ok: false, error: message };
   }
-  const buffer = replayBuffer, audioWanted = st.audio, micWanted = st.mic, micVolume = st.micVol, gameVolume = st.gameVol;
+  const buffer = sess?.buffer ?? replayBuffer, audioWanted = st.audio, micWanted = st.mic, micVolume = st.micVol, gameVolume = st.gameVol;
   const label = safeName(game ?? (inGame() ? fg.game : 'Bureau')) || 'Clip';
   const dir = path.join(ROOT(), label);
   const tmp = path.join(dir, `.${randomUUID()}.webm`), micTmp = `${tmp}.micro.webm`, gameTmp = `${tmp}.game.webm`, encoded = `${tmp}.mp4`;
@@ -344,7 +353,12 @@ async function saveClipWork(game) {
     notifyClip(label);
     markPending('Copie du replay…');
     await mkdir(dir, { recursive: true });
-    const snap = await buffer.snapshot(tmp, micWanted ? micTmp : null, native && audioWanted ? gameTmp : null);
+    if (sess && (buffer !== replayBuffer || buffer.session === null)) throw Error('Le replay a redémarré pendant l’enregistrement : la session est perdue.');
+    const snap = await buffer.snapshot(tmp, micWanted ? micTmp : null, native && audioWanted ? gameTmp : null, sess ? buffer.session : null).finally(() => { if (sess) buffer.endSession(); });
+    if (snap.coverage?.mic < 0.7) {
+      void writeFile(path.join(app.getPath('userData'), 'micro-diagnostic.json'), JSON.stringify({ coverage: snap.coverage, micId: st.micId || 'défaut', at: Date.now() })).catch(() => {});
+      notify('Micro qui coupe', 'Ton micro n’envoie le son que par moments. Choisis-le dans Paramètres › Enregistrement › Micro et teste-le.');
+    }
     markPending('Préparation audio et vidéo…');
     const [source, gameInfo, micInfo] = await Promise.all([
       probe(tmp), native && snap.game ? probe(gameTmp) : null, snap.mic ? probe(micTmp) : null,
@@ -359,7 +373,7 @@ async function saveClipWork(game) {
       }
       // Les segments du replay peuvent commencer après zéro : conserver seulement leur durée utile.
       if (!(snap.duration > 0)) throw Error('Durée native indisponible');
-      await runFfmpeg(nativeMixArgs(tmp, audio, encoded, snap.duration));
+      await runFfmpeg(nativeMixArgs(tmp, audio, encoded, snap.duration, { hevc: source.hevc }));
     }
     else if (snap.mic) await withMic(tmp, micTmp, encoded, micVolume, gameVolume, { video: source, mic: micInfo });
     else if (source.h264) await toMp4(tmp, encoded, { fixup: true, gameVolume: (gameVolume ?? 100)/100 });
@@ -367,11 +381,12 @@ async function saveClipWork(game) {
     markPending('Finalisation du clip…');
     const result = await probe(encoded);
     if (!result.dur || ((audioWanted || micWanted) && !result.audio)) throw Error('Le clip produit est incomplet : il n’a pas été ajouté à la galerie.');
-    const out = path.join(dir, clipName(label, 'mp4').replace('.mp4', `-${randomUUID().slice(0, 6)}.mp4`));
+    const out = path.join(dir, clipName(label, 'mp4').replace('.mp4', `${sess ? ' (session)' : tag ? ` (${tag})` : ''}-${randomUUID().slice(0, 6)}.mp4`));
     await rename(encoded, out);
     pendingClips.delete(pendingToken);
     notifyClip(label, 'saved');
     changed(); await saveSt(); void prune().catch(() => {});
+    if (st.autoPeaks !== false) void markPeaks(out, result.dur, result.tracks).catch(() => {});
     return { ok: true };
   } catch (err) { notifyClip(label, 'error', err.message); return { ok: false, error: err.message }; }
   finally {
@@ -407,6 +422,16 @@ async function bestEncoder() {
   }
   encoder = 'libx264'; return encoder;
 }
+// H.265 : même taille de fichier, nettement plus de détails (si la carte graphique sait l’encoder).
+let hevc = null;
+async function hevcEncoder() {
+  const h264 = await bestEncoder();
+  if (h264 === 'libx264') return h264;
+  if (hevc) return hevc;
+  const enc = h264.replace('h264', 'hevc');
+  const ok = await runFfmpeg(['-y', '-f', 'lavfi', '-i', 'color=black:s=320x240:d=0.3', '-c:v', enc, '-f', 'null', '-']).then(() => true, () => false);
+  hevc = ok ? enc : h264; return hevc;
+}
 /** MP4 réencodé proprement (lisible partout, horodatage net) : carte graphique d'abord, processeur en secours. */
 async function clean(src, out, opts = {}) {
   const enc = await bestEncoder();
@@ -429,9 +454,10 @@ mediaHandle('clips:repair', async (_e, t) => {
   finally { await rm(tmp, { force: true }).catch(() => {}); }
 });
 async function screenshot() {
-  const d = screen.getPrimaryDisplay();
+  const d = gameDisplay();
   const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
-  const [src] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+  const src = sources.find(x => String(x.display_id) === String(d.id)) ?? sources[0];
   if (!src) return;
   const game = safeName(inGame() ? fg.game : 'Bureau') || 'Capture';
   const dir = path.join(ROOT(), game);
@@ -441,11 +467,193 @@ async function screenshot() {
   changed();
 }
 
+// Après un plantage ou une coupure : vieux replays temporaires et clips à moitié écrits (fichiers cachés « .xxx »).
+async function cleanupStale() {
+  if (!firstInstance) return;
+  await rm(path.join(app.getPath('temp'), 'history-clips-replay'), { recursive: true, force: true }).catch(() => {});
+  const old = Date.now() - 6 * 3600_000;
+  for (const d of await readdir(ROOT(), { withFileTypes: true }).catch(() => [])) {
+    if (!d.isDirectory() || d.name.startsWith('.')) continue;
+    for (const f of await readdir(path.join(ROOT(), d.name)).catch(() => [])) {
+      if (!f.startsWith('.') || !/\.(webm|mp4|gif)$/i.test(f)) continue;
+      const file = path.join(ROOT(), d.name, f), s = await stat(file).catch(() => null);
+      if (s && s.mtimeMs < old) await rm(file, { force: true }).catch(() => {});
+    }
+  }
+}
+// ---------- Moments forts : pics de son dans le clip (but, explosion, cris…) ----------
+async function markPeaks(file, dur, tracks = 1) {
+  // Dernière piste = jeu seul (sans micro) quand elle existe : les cris au micro ne comptent pas.
+  const bin = await FFMPEG();
+  const text = await new Promise(ok => {
+    let out = ''; const p = spawn(bin, ['-hide_banner', '-nostats', '-i', file, '-map', `0:a:${Math.max(0, tracks - 1)}`, '-af', 'aresample=48000,asetnsamples=4800,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-', '-f', 'null', '-'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* pas grave */ }
+    p.stdout.on('data', d => { out += d; }); p.on('close', () => ok(out)); p.on('error', () => ok(''));
+  });
+  const levels = [...text.matchAll(/RMS_level=(-?[\d.]+|-inf)/g)].map(x => x[1] === '-inf' ? -90 : Number(x[1]));
+  const peaks = findPeaks(levels, 0.1);
+  if (!peaks.length || !dur) return;
+  // Même format que les marqueurs : secondes avant la fin du clip.
+  st.actions = Object.fromEntries([...Object.entries(st.actions ?? {}).slice(-400), [file, peaks.map(t => Math.round((dur - t) * 10) / 10)]]);
+  await saveSt(); changed();
+}
+
+// ---------- Rocket League : API officielle « Stats API » (but, arrêt, démolition en direct) ----------
+let rlWs = null, rlRetry = null, rlMe = '', rlState = 'off', rlReplay = false, rlLastAuto = 0, rlIni = null;
+const rlExe = () => Object.entries(st.exes ?? {}).find(([g, e]) => /rocket ?league/i.test(g) && /\.exe$/i.test(e))?.[1] ?? null;
+function rlIniPaths() {
+  const exe = rlExe(); if (!exe) return null;
+  const dir = path.join(path.dirname(exe), '..', '..', 'TAGame', 'Config');
+  return { dir, user: path.join(dir, 'TAStatsAPI.ini'), def: path.join(dir, 'DefaultStatsAPI.ini') };
+}
+async function rlReadIni() {
+  const p = rlIniPaths(); if (!p) { rlIni = 'introuvable'; return null; }
+  const file = await stat(p.user).then(() => p.user, () => p.def);
+  const text = await readFile(file, 'utf8').catch(() => '');
+  const r = enableStatsIni(text); st.rlPort = r.webPort;
+  rlIni = r.changed ? 'à activer' : 'active'; return { file, ...r };
+}
+async function rlEnable() {
+  const ini = await rlReadIni();
+  if (!ini) return { ok: false, error: 'Lance Rocket League une fois en plein écran pour que Clips trouve le jeu.' };
+  if (!ini.changed) return { ok: true, already: true };
+  try { await writeFile(ini.file, ini.text); }
+  catch {
+    // Dossier du jeu protégé (Program Files) : copie avec l’autorisation Windows.
+    const tmp = path.join(app.getPath('temp'), `history-clips-stats-${randomUUID()}.ini`);
+    await writeFile(tmp, ini.text);
+    const elevate = path.join(process.resourcesPath, 'elevate.exe');
+    await new Promise((ok, ko) => spawn(elevate, ['cmd.exe', '/c', 'copy', '/y', tmp, ini.file], { windowsHide: true }).on('close', c => (c === 0 ? ok() : ko(Error('autorisation refusée')))).on('error', ko))
+      .finally(() => rm(tmp, { force: true }).catch(() => {}));
+  }
+  await rlReadIni(); saveSt(); changed();
+  return rlIni === 'active' ? { ok: true, restart: true } : { ok: false, error: 'Le fichier du jeu n’a pas pu être modifié.' };
+}
+ipcMain.handle('rl:enable', () => rlEnable().catch(err => ({ ok: false, error: err.message })));
+function rlWatch() {
+  clearTimeout(rlRetry);
+  const wanted = (st.autoGoal || st.autoMore) && st.replay && inGame() && /rocket ?league/i.test(fg.game);
+  if (!wanted) { const ws = rlWs; rlWs = null; rlState = 'off'; ws?.close(); return; }
+  if (rlWs || typeof WebSocket !== 'function') return;
+  if (rlIni === null) void rlReadIni().catch(() => {});
+  const ws = new WebSocket(`ws://127.0.0.1:${st.rlPort || 49124}`); rlWs = ws;
+  ws.onopen = () => { if (rlWs === ws) { rlState = 'on'; changed(); } };
+  ws.onmessage = e => { if (rlWs === ws) onRl(parseRl(String(e.data))); };
+  ws.onclose = () => { if (rlWs !== ws) return; rlWs = null; rlState = 'off'; rlRetry = setTimeout(rlWatch, 10_000); };
+  ws.onerror = () => { try { ws.close(); } catch { /* fermé */ } };
+}
+function rlAction(kind, clip) {
+  st.markers = [...(st.markers ?? []), Date.now()].slice(-500); saveSt();
+  if (!clip || Date.now() - rlLastAuto < 8000 || recState !== 'on') return;
+  rlLastAuto = Date.now();
+  // Attendre la célébration pour qu’elle soit dans le clip.
+  setTimeout(() => { void saveClip(fg.game, null, kind); }, 3000);
+}
+function onRl(m) {
+  if (!m) return;
+  const { event, data } = m;
+  if (event === 'UpdateState') { const t = data.Game?.Target; if (!rlReplay && data.Game?.bHasTarget && t?.Name) rlMe = t.Name; return; }
+  if (['RoundStarted', 'MatchCreated', 'MatchInitialized', 'CountdownBegin'].includes(event)) { rlReplay = false; return; }
+  if (event === 'GoalScored') {
+    const mine = rlMe && data.Scorer?.Name === rlMe, assist = rlMe && data.Assister?.Name === rlMe;
+    rlReplay = true;
+    rlAction(mine ? 'but' : assist ? 'passe décisive' : 'but', st.autoGoal && (mine || (assist && st.autoMore)));
+    return;
+  }
+  // Seulement les actions importantes : pas de démolitions ni de simples arrêts.
+  if (event === 'StatfeedEvent' && rlMe && data.MainTarget?.Name === rlMe && data.EventName === 'EpicSave') rlAction('arrêt décisif', st.autoMore);
+}
+
+// ---------- Mobile : tes clips sur le téléphone (même Wi-Fi), lien secret + QR code ----------
+let mobileSrv = null;
+const lanIp = () => {
+  const all = Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal && !/^169\.254\./.test(i.address));
+  return (all.find(i => /^192\.168\./.test(i.address)) ?? all.find(i => /^(10|172)\./.test(i.address)) ?? all[0])?.address ?? null;
+};
+const mobileUrl = () => (mobileSrv && lanIp() ? `http://${lanIp()}:${mobileSrv.address().port}/m/${st.mobileKey}/` : null);
+async function setMobile(on) {
+  if (!on) { const s = mobileSrv; mobileSrv = null; s?.close(); return; }
+  if (mobileSrv) return;
+  if (!st.mobileKey) { st.mobileKey = randomBytes(18).toString('base64url'); saveSt(); }
+  const srv = http.createServer((req, res) => { mobileReq(req, res).catch(() => { if (!res.headersSent) res.writeHead(500); res.end(); }); });
+  const listen = port => new Promise((ok, ko) => { srv.once('error', ko); srv.listen(port, '0.0.0.0', () => { srv.off('error', ko); ok(); }); });
+  await listen(st.mobilePort || 47321).catch(() => listen(0));
+  st.mobilePort = srv.address().port; saveSt(); mobileSrv = srv;
+}
+const MOBILE_FILES = { 'mobile.js': 'text/javascript; charset=utf-8', 'mobile.css': 'text/css; charset=utf-8', 'icon.png': 'image/png' };
+async function mobileReq(req, res) {
+  const u = new URL(req.url, 'http://x'), prefix = `/m/${st.mobileKey}/`;
+  const send = (code, type, body = '') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }); res.end(body); };
+  if (!st.mobileKey || !u.pathname.startsWith(prefix)) return send(404, 'text/plain');
+  const rest = decodeURIComponent(u.pathname.slice(prefix.length));
+  if (rest === '') return send(200, 'text/html; charset=utf-8', await readFile(path.join(here, 'ui', 'mobile.html')));
+  if (MOBILE_FILES[rest]) return send(200, MOBILE_FILES[rest], await readFile(path.join(here, 'ui', rest)));
+  if (rest === 'api/list') {
+    const clips = (await clipList()).filter(c => !c.pending).map(({ token, game, name, at, size, image, fav, marks, url }) => ({ token, game, name, at, size, image, fav, marks, ext: path.extname(url).slice(1) }));
+    const art = Object.fromEntries([...new Set(clips.map(c => c.game))].map(g => [g, st.art2?.[g]?.img ?? null]));
+    return send(200, 'application/json', JSON.stringify({ clips, art, theme: st.theme }));
+  }
+  let m = /^api\/fav\/([a-f0-9]+)$/.exec(rest);
+  if (m && req.method === 'POST') {
+    const f = fileOf(m[1]); if (!f) return send(404, 'application/json', '{}');
+    st.favs = st.favs.includes(f) ? st.favs.filter(x => x !== f) : [...st.favs, f]; saveSt(); changed();
+    return send(200, 'application/json', JSON.stringify({ fav: st.favs.includes(f) }));
+  }
+  m = /^t\/([a-f0-9]+)\.jpg$/.exec(rest);
+  if (m) { const f = fileOf(m[1]); const jpg = f && !/\.png$/i.test(f) ? await thumbOf(f) : null; return jpg ? send(200, 'image/jpeg', await readFile(jpg)) : send(404, 'text/plain'); }
+  m = /^f\/([a-f0-9]+)\.(mp4|webm|png)$/.exec(rest);
+  if (m) {
+    const f = fileOf(m[1]); if (!f) return send(404, 'text/plain');
+    // Fichier d’origine, sans recompression : même qualité que sur le PC.
+    const r = await serveMedia(f, req.headers.range, req.method), headers = Object.fromEntries(r.headers);
+    if (u.searchParams.has('dl')) headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(f))}`;
+    res.writeHead(r.status, headers);
+    if (!r.body) return res.end();
+    const body = Readable.fromWeb(r.body).on('error', () => res.destroy());
+    res.on('close', () => body.destroy());
+    body.pipe(res);
+    return;
+  }
+  send(404, 'text/plain');
+}
+ipcMain.handle('mobile:get', async () => {
+  const url = mobileUrl();
+  return { on: Boolean(st.mobile), url, qr: url ? await QRCode.toDataURL(url, { margin: 1, width: 220, color: { dark: '#000000', light: '#ffffff' } }) : null, noLan: Boolean(st.mobile && !lanIp()) };
+});
+
+// ---------- Enregistrement de session (comme le mode « Record » de Medal) ----------
+async function toggleSession() {
+  if (recSession) {
+    const s = recSession; recSession = null; changed(); updateTray();
+    return saveClip(s.game, s);
+  }
+  if (!st.replay || !recWin || recState !== 'on' || !replayBuffer) {
+    const error = 'Le replay doit être actif pour enregistrer : lance un jeu ou active le replay.';
+    notify('Enregistrement impossible', error); return { ok: false, error };
+  }
+  const buffer = replayBuffer;
+  await buffer.startSession();
+  recSession = { buffer, game: safeName(inGame() ? fg.game : 'Bureau') || 'Session', at: Date.now() };
+  notify('⏺ Enregistrement lancé', `Appuie sur ${st.hotRec} pour arrêter et garder la vidéo.`);
+  changed(); updateTray(); return { ok: true };
+}
+ipcMain.handle('clips:session', () => toggleSession().catch(err => ({ ok: false, error: err.message })));
+
 // ---------- Raccourcis ----------
+function updateTray() {
+  tray?.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Ouvrir History Clips', click: showWindow },
+    { label: 'Garder un clip maintenant', click: () => saveClip() },
+    { label: recSession ? '⏹ Arrêter l’enregistrement' : '⏺ Enregistrer la session', click: () => toggleSession().catch(() => {}) },
+    { label: 'Mettre le replay en pause / reprendre', click: () => { st.replay = !st.replay; saveSt(); setReplay(st.replay).catch(() => {}); } },
+    { type: 'separator' },
+    { label: 'Quitter', click: () => { app.quitting = true; app.quit(); } },
+  ]));
+}
 function registerHotkeys() {
   globalShortcut.unregisterAll();
   const bad = [];
-  for (const [key, fn] of [['hotClip', () => saveClip()], ['hotShot', () => screenshot().catch(() => {})], ['hotMark', () => { st.markers = [...(st.markers ?? []), Date.now()].slice(-500); saveSt(); }]]) { try { if (!globalShortcut.register(st[key], fn)) bad.push(key); } catch { bad.push(key); } }
+  for (const [key, fn] of [['hotClip', () => saveClip()], ['hotShot', () => screenshot().catch(() => {})], ['hotMark', () => { st.markers = [...(st.markers ?? []), Date.now()].slice(-500); saveSt(); }], ['hotRec', () => toggleSession().catch(() => {})]]) { try { if (!globalShortcut.register(st[key], fn)) bad.push(key); } catch { bad.push(key); } }
   return bad;
 }
 
@@ -465,12 +673,14 @@ async function listFiles() {
   }
   return out;
 }
-ipcMain.handle('clips:list', async () => [...pendingClips.values(), ...(await listFiles()).map(({ file, dir, f, s }) => {
+const clipList = async () => [...pendingClips.values(), ...(await listFiles()).map(({ file, dir, f, s }) => {
   const t = tokenOf(file);
   // Marqueurs (touche F7 en jeu : kill, victoire…) tombés dans ce clip : secondes avant la fin du clip
   const marks = (st.markers ?? []).filter((m) => m <= s.mtimeMs && m >= s.mtimeMs - ((st.seconds ?? 30) + 3) * 1000).map((m) => Math.round((s.mtimeMs - m) / 100) / 10);
+  for (const x of st.actions?.[file] ?? []) if (marks.every(y => Math.abs(y - x) > 2)) marks.push(x);
   return { marks, token: t, game: dir, name: st.names[file] ?? f.replace(/\.(mp4|webm|png)$/i, ''), file: f, at: s.mtimeMs, size: s.size, image: /\.png$/i.test(f), fav: st.favs.includes(file), url: `clip://f/${t}${path.extname(f)}`, thumb: /\.png$/i.test(f) ? null : `clip://t/${t}.jpg?v=${Math.round(s.mtimeMs)}` };
-})].sort((a, b) => b.at - a.at));
+})].sort((a, b) => b.at - a.at);
+ipcMain.handle('clips:list', clipList);
 // Espace maximum : les plus vieux clips (hors favoris) partent à la corbeille
 async function prune() {
   if (!st.maxGB) return;
@@ -557,6 +767,32 @@ mediaHandle('clips:montage', async (_e, list) => {
   finally { await rm(out, { force: true }).catch(() => {}); }
 });
 // Vertical 9:16 (TikTok, Shorts) : « flou » = toute l'image au centre sur un fond flouté, « zoom » = recadré au centre
+// GIF du passage choisi (ou des 15 premières secondes).
+mediaHandle('clips:gif', async (_e, t, start, end) => {
+  const f = fileOf(t); if (!f || /\.png$/i.test(f)) return { ok: false };
+  const dest = path.join(path.dirname(f), `${path.basename(f).replace(/\.(mp4|webm)$/i, '')} (gif ${randomUUID().slice(0, 6)}).gif`);
+  const out = path.join(path.dirname(f), `.${randomUUID()}.gif`);
+  try { await runFfmpeg(gifArgs(f, out, { start: Number(start) || 0, end: Number.isFinite(end) ? end : null })); await rename(out, dest); changed(); shell.showItemInFolder(dest); return { ok: true }; }
+  catch (err) { return { ok: false, error: `GIF impossible (${err.message}).` }; }
+  finally { await rm(out, { force: true }).catch(() => {}); }
+});
+// Version légère pour Discord : moins de 10 Mo, envoyable partout sans Nitro.
+mediaHandle('clips:compress', async (_e, t) => {
+  const f = fileOf(t); if (!f || /\.png$/i.test(f)) return { ok: false };
+  const dest = path.join(path.dirname(f), `${path.basename(f).replace(/\.(mp4|webm)$/i, '')} (discord 10 Mo ${randomUUID().slice(0, 6)}).mp4`);
+  const out = path.join(path.dirname(f), `.${randomUUID()}.mp4`);
+  try {
+    const { dur } = await probe(f); if (!dur) throw Error('durée illisible');
+    for (const factor of [1, 0.85, 0.7]) {
+      await runFfmpeg(compressArgs(f, out, { dur, factor }));
+      if ((await stat(out)).size <= 10 * 1024 * 1024) break;
+    }
+    if ((await stat(out)).size > 10 * 1024 * 1024) throw Error('clip trop long pour 10 Mo, coupe-le d’abord');
+    await rename(out, dest); changed(); shell.showItemInFolder(dest);
+    return { ok: true, mb: Math.round((await stat(dest)).size / 104857.6) / 10 };
+  } catch (err) { return { ok: false, error: `Compression impossible (${err.message}).` }; }
+  finally { await rm(out, { force: true }).catch(() => {}); }
+});
 mediaHandle('clips:vertical', async (_e, t, mode) => {
   const f = fileOf(t); if (!f) return { ok: false };
   const vf = mode === 'zoom' ? 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1'
@@ -782,22 +1018,27 @@ mediaHandle('clips:discord', async (_e, t, to, guild) => {
 });
 
 // ---------- Réglages ----------
-ipcMain.handle('settings:get', () => ({ ...st, noAudio: Boolean(st.noAudio), noMic: Boolean(st.noMic), token: undefined, art: undefined, art2: undefined, exes: undefined, names: undefined, favs: undefined, rec: recState, captureBackend, captureStats, nativeFailure, inGame: inGame() ? fg.game : null, dir: ROOT(), version: app.getVersion() }));
+ipcMain.handle('settings:get', () => ({ ...st, noAudio: Boolean(st.noAudio), noMic: Boolean(st.noMic), token: undefined, art: undefined, art2: undefined, exes: undefined, names: undefined, favs: undefined, rec: recState, session: recSession?.at ?? null, rl: { state: rlState, me: rlMe || null, ini: rlIni }, actions: undefined, captureBackend, captureStats, nativeFailure, inGame: inGame() ? fg.game : null, dir: ROOT(), version: app.getVersion() }));
 ipcMain.handle('settings:set', (_e, p) => {
   let replayChanged = false; let restart = false;
   if ('replay' in p) { st.replay = Boolean(p.replay); replayChanged = true; }
   if ([15, 30, 60, 120].includes(Number(p.seconds))) { st.seconds = Number(p.seconds); restart = true; }
-  if ([720, 1080, 1440].includes(Number(p.height))) { st.height = Number(p.height); restart = true; }
-  if ([30, 60].includes(Number(p.fps))) { st.fps = Number(p.fps); restart = true; }
-  if (['standard', 'high'].includes(p.quality)) { st.quality = p.quality; restart = true; }
+  if ('height' in p && [0, 720, 1080, 1440].includes(Number(p.height))) { st.height = Number(p.height); restart = true; }
+  if ([30, 60, 120].includes(Number(p.fps))) { st.fps = Number(p.fps); restart = true; }
+  if (['standard', 'high', 'ultra'].includes(p.quality)) { st.quality = p.quality; restart = true; }
+  if (['h264', 'hevc'].includes(p.codec)) { st.codec = p.codec; restart = true; }
   if (['screen', 'game'].includes(p.source)) { st.source = p.source; restart = true; }
   if ([0, 10, 20, 50, 100].includes(Number(p.maxGB))) { st.maxGB = Number(p.maxGB); prune().catch(() => {}); }
   if (['jaune', 'bleu', 'rouge', 'violet', 'vert', 'rose'].includes(p.theme)) st.theme = p.theme;
   for (const k of ['audio', 'mic', 'onlyGame', 'gamePriority', 'sound']) if (k in p) { st[k] = Boolean(p[k]); if (k !== 'sound') restart = true; }
+  if ('micId' in p && typeof p.micId === 'string' && p.micId.length < 300) { st.micId = p.micId; restart = true; }
+  for (const k of ['autoGoal', 'autoMore', 'autoPeaks']) if (k in p) st[k] = Boolean(p[k]);
+  if ('mobile' in p) { st.mobile = Boolean(p.mobile); void setMobile(st.mobile).catch(() => {}); }
+  if (p.mobileReset) { st.mobileKey = randomBytes(18).toString('base64url'); }
   if ('micVol' in p) st.micVol = Math.max(0, Math.min(200, Math.round(Number(p.micVol) || 0)));
   if ('gameVol' in p) st.gameVol = Math.max(0, Math.min(200, Math.round(Number(p.gameVol) || 0)));
   if ('autostart' in p) { st.autostart = Boolean(p.autostart); if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: st.autostart, args: ['--demarrage'] }); }
-  for (const k of ['hotClip', 'hotShot', 'hotMark']) {
+  for (const k of ['hotClip', 'hotShot', 'hotMark', 'hotRec']) {
     if (!(k in p)) continue;
     if (!validAccel(p[k])) return { ok: false, error: 'Combinaison non valable (une lettre seule bloquerait ton clavier : ajoute Ctrl, Alt ou Maj).' };
     const old = st[k]; st[k] = p[k];
@@ -806,6 +1047,7 @@ ipcMain.handle('settings:set', (_e, p) => {
   saveSt();
   if (replayChanged || restart) { nativeFailed = false; captureRecovery.reset(); }
   if (replayChanged) setReplay(st.replay).catch(() => {}); else if (restart) restartReplay();
+  rlWatch();
   return { ok: true };
 });
 ipcMain.handle('settings:folder', async () => {
@@ -884,7 +1126,11 @@ app.on('will-quit', () => { captureRecovery.stop(); globalShortcut.unregisterAll
 app.whenReady().then(async () => {
   void prepareClipNotice().catch(() => {});
   try { st = { ...DEFAULTS, ...JSON.parse(await readFile(SET_FILE(), 'utf8')) }; } catch { /* premier lancement */ }
-  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb((perm === 'media' && wc === recWin?.webContents) || (perm === 'fullscreen' && wc === win?.webContents) || (perm === 'clipboard-sanitized-write' && wc === win?.webContents)));
+  // 0.10 : passage unique au mode Ultra (qualité constante type Medal).
+  if (!st.q10) { if (st.quality === 'high') st.quality = 'ultra'; st.q10 = true; saveSt(); }
+  await cleanupStale();
+  if (st.mobile) void setMobile(true).catch(() => {});
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => cb((perm === 'media' && wc === recWin?.webContents) || (perm === 'media' && wc === win?.webContents && !details?.mediaTypes?.includes('video')) || (perm === 'fullscreen' && wc === win?.webContents) || (perm === 'clipboard-sanitized-write' && wc === win?.webContents)));
   // Capture pour l'enregistreur : la source choisie (écran ou fenêtre du jeu), avec le son du PC en « loopback »
   session.defaultSession.setDisplayMediaRequestHandler(async (req, cb) => {
     if (req.frame !== recWin?.webContents.mainFrame) return cb({});
@@ -901,13 +1147,7 @@ app.whenReady().then(async () => {
   });
   if (app.isPackaged) { app.setLoginItemSettings({ openAtLogin: st.autostart, args: ['--demarrage'] }); app.setAsDefaultProtocolClient('history-clips'); }
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Ouvrir History Clips', click: showWindow },
-    { label: 'Garder un clip maintenant', click: () => saveClip() },
-    { label: 'Mettre le replay en pause / reprendre', click: () => { st.replay = !st.replay; saveSt(); setReplay(st.replay).catch(() => {}); } },
-    { type: 'separator' },
-    { label: 'Quitter', click: () => { app.quitting = true; app.quit(); } },
-  ]));
+  updateTray();
   tray.on('click', showWindow);
   registerHotkeys();
   startFgWatch();

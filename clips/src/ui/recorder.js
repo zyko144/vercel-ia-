@@ -1,10 +1,12 @@
 // Les fragments arrivent dans l’ordre ; le processus principal reconstruit les clusters WebM.
-let streams = [], recs = [], generation = 0;
+let streams = [], recs = [], contexts = [], generation = 0;
 function stopCapture() {
   for (const r of recs) if (r.state !== 'inactive') r.stop();
   recs = [];
   for (const s of streams) s.getTracks().forEach(t => t.stop());
   streams = [];
+  for (const c of contexts) void c.close().catch(() => {});
+  contexts = [];
 }
 window.rec.onStart(async (id, o = {}) => {
   const gen = ++generation; stopCapture();
@@ -12,9 +14,9 @@ window.rec.onStart(async (id, o = {}) => {
     if (gen !== generation) { stream.getTracks().forEach(t => t.stop()); throw Error('Capture annulée'); }
     streams.push(stream); return stream;
   };
-  const h = [720, 1080, 1440].includes(o.height) ? o.height : 1080, fps = o.fps === 30 ? 30 : 60;
-  const high = o.quality === 'high';
-  const bitrate = Math.round((h === 1440 ? (high ? 64 : 40) : h === 1080 ? (high ? 40 : 24) : (high ? 20 : 12)) * (fps === 60 ? 1 : 0.65) * 1_000_000);
+  const h = o.height === 0 ? 2160 : [720, 1080, 1440].includes(o.height) ? o.height : 1080, fps = o.fps === 30 ? 30 : 60;
+  const high = ['high', 'ultra'].includes(o.quality);
+  const bitrate = Math.round((h >= 1440 ? (o.quality === 'ultra' ? 80 : high ? 64 : 40) : h === 1080 ? (o.quality === 'ultra' ? 50 : high ? 40 : 24) : (high ? 20 : 12)) * (fps === 60 ? 1 : 0.65) * 1_000_000);
   try {
     const captureHeight = o.nativeVideo ? 16 : h;
     const video = { width: { ideal: Math.round(captureHeight * 16 / 9), max: Math.round(captureHeight * 16 / 9) }, height: { ideal: captureHeight, max: captureHeight }, frameRate: { ideal: fps, max: fps } };
@@ -34,8 +36,25 @@ window.rec.onStart(async (id, o = {}) => {
       if (alt) { own(alt); const track = alt.getAudioTracks()[0]; alt.getVideoTracks().forEach(t => t.stop()); if (track) screen.addTrack(track); }
     }
     for (const track of screen.getAudioTracks()) if (track.applyConstraints) await track.applyConstraints({ echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000, channelCount: 2 }).catch(() => {});
-    const mic = o.mic ? await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000, channelCount: 1 } }).catch(() => null) : null;
-    if (mic) own(mic);
+    const micConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000, channelCount: 1 };
+    let mic = null;
+    if (o.mic) {
+      const raw = await navigator.mediaDevices.getUserMedia({ audio: o.micId ? { ...micConstraints, deviceId: { exact: o.micId } } : micConstraints })
+        .catch(() => o.micId ? navigator.mediaDevices.getUserMedia({ audio: micConstraints }) : null).catch(() => null);
+      if (raw) {
+        own(raw);
+        // Certains micros (USB, virtuels, logiciels de micro) envoient des horodatages qui sautent :
+        // MediaRecorder ne gardait alors qu’1 s sur 6 et des bouts de voix isolés.
+        // Passer par l’horloge Web Audio donne une piste continue, à vitesse réelle.
+        try {
+          const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'playback' });
+          await ctx.resume();
+          const dest = ctx.createMediaStreamDestination(); dest.channelCount = 1;
+          ctx.createMediaStreamSource(raw).connect(dest);
+          contexts.push(ctx); mic = dest.stream;
+        } catch { mic = raw; }
+      }
+    }
     if (gen !== generation) return;
     // Un profil h264 SEUL peut être annoncé compatible tout en supprimant l’audio.
     const types = screen.getAudioTracks().length ? ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus'] : ['video/webm;codecs=h264', 'video/webm;codecs=vp8'];

@@ -1,8 +1,8 @@
 {
   "name": "history-clips",
   "productName": "History Clips",
-  "version": "0.9.6",
-  "releaseNotes": "Nouveau mode Détails élevés activé par défaut : débit supérieur et compression adaptative AMD pour mieux préserver les textures et les mouvements rapides. Choix Standard pour des fichiers plus légers. Résolution native conservée, sans agrandissement artificiel.",
+  "version": "0.10.0",
+  "releaseNotes": "📱 Nouveau : regarde tes clips sur ton téléphone (bouton Mobile, QR code, même Wi-Fi) en qualité d’origine. Clips auto Rocket League : tes buts, passes et arrêts décisifs gardés tout seuls (API officielle du jeu). Moments forts repérés au son. Micro enregistré en continu, choix et test du micro. Nouveau look sobre avec néon sur le menu actif, lecteur rangé. Qualité Ultra type Medal, H.265, natif, 120 i/s. Session (F10), GIF, version Discord 10 Mo.",
   "description": "Garde tes meilleurs moments de jeu : replay en fond, découpe, galerie par jeu et partage sur Discord",
   "main": "src/main.js",
   "type": "module",
@@ -19,7 +19,8 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.9",
-    "ffmpeg-static": "^5.2.0"
+    "ffmpeg-static": "^5.2.0",
+    "qrcode": "^1.5.4"
   },
   "build": {
     "appId": "fr.historyia.clips",

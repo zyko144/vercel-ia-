@@ -35,3 +35,27 @@ assert.equal((await snapshot).mic, true); await closing;
 assert.ok((await readFile(video)).length > 0 && (await readFile(mic)).length > 0, 'fermeture attend la copie du clip');
 await assert.rejects(buffer.snapshot(video, mic), /redémarré/);
 console.log('✅ Replay : fragmentation, frontières de clusters, ordre des écritures, pistes synchronisées, fermeture pendant sauvegarde');
+
+// Session : tout ce qui suit le début est gardé, même au-delà de la durée du replay.
+const sb = new ReplayBuffer(path.join(dir, 'rec'), 1);
+await sb.push('video', Buffer.concat([head, cluster(0), cluster(1000)]));
+await sb.startSession();
+for (let t = 2000; t <= 20000; t += 1000) await sb.push('video', cluster(t));
+assert.ok(sb.tracks.video.files.length >= 18, 'segments de la session conservés');
+const long = path.join(dir, 'session.webm');
+const res = await sb.snapshot(long, null, null, sb.session); sb.endSession();
+assert.ok(res.duration >= 17, `session longue (${res.duration} s)`);
+await sb.push('video', Buffer.concat([cluster(40000), cluster(41000)]));
+assert.ok(sb.tracks.video.files.length < 6, 'nettoyage repris après la session');
+await sb.close();
+console.log('✅ Session : enregistrement long conservé puis nettoyage normal');
+{
+  // Micro haché : 1 s de son toutes les 6 s → couverture faible signalée.
+  const hb = new ReplayBuffer(path.join(dir, 'hache'), 30);
+  await hb.push('video', Buffer.concat([head, ...Array.from({ length: 31 }, (_, i) => cluster(i * 1000))]));
+  await hb.push('mic', Buffer.concat([head, ...[0, 6600, 13200, 19800, 26400, 33000].map(cluster)]));
+  const r = await hb.snapshot(path.join(dir, 'hv.webm'), path.join(dir, 'hm.webm'));
+  assert.ok(r.coverage.mic < 0.3, `couverture micro ${r.coverage.mic}`);
+  await hb.close();
+  console.log('✅ Micro haché détecté');
+}

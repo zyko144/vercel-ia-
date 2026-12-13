@@ -79,7 +79,7 @@ export function artMatch(term, name) {
 }
 
 /** Vidéo native inchangée, audio PC/micro synchronisés sur leur démarrage respectif. */
-export function nativeMixArgs(video, audio, out, duration) {
+export function nativeMixArgs(video, audio, out, duration, { hevc = false } = {}) {
   const args = ['-y','-i',video], graph = [];
   const shift = delta => delta >= 0 ? `adelay=${Math.round(delta*1000)}:all=1` : `atrim=start=${(-delta).toFixed(3)},asetpts=PTS-STARTPTS`;
   audio.forEach((a,i) => {
@@ -94,5 +94,50 @@ export function nativeMixArgs(video, audio, out, duration) {
       args.push('-map',`[${kind}]`,`-disposition:a:${track}`,'0',`-metadata:s:a:${track}`,'title='+title); track++;
     }
   } else args.push('-map','0:v:0','-an');
-  return [...args,'-c:v','copy','-t',String(duration),'-movflags','+faststart',out];
+  return [...args,'-c:v','copy',...(hevc ? ['-tag:v','hvc1'] : []),'-t',String(duration),'-movflags','+faststart',out];
+}
+
+/** GIF net (palette calculée sur le passage) : 15 i/s, 480 px de large par défaut, 15 s max. */
+export function gifArgs(src, out, { start = 0, end = null, width = 480, fps = 15 } = {}) {
+  const from = Math.max(0, Number(start) || 0), dur = Math.min(15, Math.max(0.5, (end ?? from + 15) - from));
+  return ['-y', '-ss', from.toFixed(3), '-t', dur.toFixed(3), '-i', src, '-filter_complex', `[0:v]fps=${fps},scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`, '-loop', '0', out];
+}
+/** MP4 qui tient sous la limite d’envoi Discord (10 Mo sans Nitro) : débit calculé sur la durée. */
+export function compressArgs(src, out, { dur, targetMB = 9.5, factor = 1 } = {}) {
+  const audio = 128, total = Math.floor((targetMB * 8192 * factor) / Math.max(1, dur));
+  const video = Math.max(250, total - audio), height = video < 1800 ? 720 : 1080;
+  return ['-y', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', `scale=-2:'min(${height},ih)'`, '-c:v', 'libx264', '-preset', 'faster', '-b:v', `${video}k`, '-maxrate', `${video}k`, '-bufsize', `${video * 2}k`, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', `${audio}k`, '-ac', '2', '-movflags', '+faststart', out];
+}
+
+/** Active l’API officielle Stats de Rocket League dans son fichier ini (section MatchStatsExporter_TA). */
+export function enableStatsIni(text = '') {
+  const SEC = '[TAGame.MatchStatsExporter_TA]';
+  const lines = String(text).split(/\r?\n/);
+  let at = lines.findIndex(l => l.trim().toLowerCase() === SEC.toLowerCase());
+  if (at < 0) { if (lines.length && lines.at(-1).trim()) lines.push(''); lines.push(SEC); at = lines.length - 1; }
+  let end = lines.findIndex((l, i) => i > at && /^\s*\[/.test(l)); if (end < 0) end = lines.length;
+  const get = k => { const l = lines.slice(at + 1, end).find(x => x.split('=')[0].trim().toLowerCase() === k.toLowerCase()); return l ? Number(l.split('=')[1]) : null; };
+  const want = { PacketSendRate: get('PacketSendRate') > 0 ? get('PacketSendRate') : 10, Port: get('Port') > 0 ? get('Port') : 49123, WebPort: get('WebPort') > 0 ? get('WebPort') : 49124 };
+  if (want.WebPort === want.Port) want.WebPort = want.Port + 1;
+  const body = lines.slice(at + 1, end).filter(x => !['packetsendrate', 'port', 'webport'].includes(x.split('=')[0].trim().toLowerCase()));
+  const out = [...lines.slice(0, at + 1), ...Object.entries(want).map(([k, v]) => `${k}=${v}`), ...body, ...lines.slice(end)];
+  return { text: out.join('\r\n').replace(/(\r\n)*$/, '\r\n'), webPort: want.WebPort, changed: !(get('PacketSendRate') > 0 && get('WebPort') > 0) };
+}
+/** Message de l’API Stats : { Event, Data } (Data parfois en texte JSON). */
+export function parseRl(raw) {
+  try { const m = JSON.parse(raw); const data = typeof m.Data === 'string' ? JSON.parse(m.Data) : m.Data ?? {}; return m.Event ? { event: m.Event, data } : null; } catch { return null; }
+}
+/** Moments forts d’un clip : pics de son nets au-dessus du niveau habituel (but, explosion, cris…).
+ *  levels = niveau RMS en dB toutes les `step` secondes ; renvoie les secondes depuis le début. */
+export function findPeaks(levels, step = 0.1, { max = 4, gap = 5, rise = 12 } = {}) {
+  const v = levels.map(x => (Number.isFinite(x) ? Math.max(-90, x) : -90));
+  if (v.length < 30) return [];
+  const w = Math.max(1, Math.round(0.5 / step));
+  const smooth = v.map((_, i) => { const s = v.slice(Math.max(0, i - w), i + w + 1); return s.reduce((a, b) => a + b, 0) / s.length; });
+  const sorted = [...smooth].sort((a, b) => a - b), median = sorted[Math.floor(sorted.length / 2)];
+  const limit = Math.max(median + rise, -35);
+  const cand = smooth.map((x, i) => ({ x, i })).filter(({ x, i }) => x >= limit && x >= (smooth[i - 1] ?? -99) && x >= (smooth[i + 1] ?? -99)).sort((a, b) => b.x - a.x);
+  const out = [];
+  for (const c of cand) { const t = c.i * step; if (out.every(o => Math.abs(o - t) >= gap)) out.push(t); if (out.length >= max) break; }
+  return out.sort((a, b) => a - b).map(t => Math.round(t * 10) / 10);
 }
