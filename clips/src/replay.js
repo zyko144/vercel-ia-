@@ -81,7 +81,7 @@ export class ReplayBuffer {
   pins = new Map(); retired = new Set(); snapshots = new Set();
   offsets = { video: 0, mic: 0, game: 0 };
   tracks = { game: { parser: new WebmClusters(), files: [], next: 0 }, video: { parser: new WebmClusters(), files: [], next: 0 }, mic: { parser: new WebmClusters(), files: [], next: 0 } };
-  closed = false;
+  closed = false; session = null;
   constructor(dir, seconds, fps = 60) { this.dir = dir; this.seconds = seconds; this.fps = fps; this.queue = mkdir(dir, { recursive: true }); }
   run(fn) { const work = this.queue.then(fn); this.queue = work.catch(() => {}); return work; }
   push(kind, bytes) {
@@ -91,7 +91,8 @@ export class ReplayBuffer {
       for (const part of t.parser.push(bytes)) {
         const file = path.join(this.dir, `${kind}-${t.next++}.webm`);
         await writeFile(file, part.data); t.files.push({ file, time: part.time, end: part.end });
-        while (t.files.length > 2 && t.files[1].time < part.time - (this.seconds + 5) * 1000) {
+        // Pendant un enregistrement de session, tout ce qui suit son début est conservé.
+        while (t.files.length > 2 && t.files[1].time < part.time - (this.seconds + 5) * 1000 && !(this.session !== null && t.files[1].time + this.offsets[kind] >= this.session - 2000)) {
           const old = t.files.shift().file;
           if (this.pins.has(old)) this.retired.add(old);
           else await rm(old, { force: true });
@@ -99,14 +100,24 @@ export class ReplayBuffer {
       }
     });
   }
-  snapshot(video, mic, game) {
+  /** Enregistrement long (type Medal « Record ») : garde tout depuis maintenant jusqu’à l’arrêt. */
+  startSession() {
+    return this.run(() => {
+      const v = this.tracks.video;
+      if (this.closed || !v.files.length) throw Error('Le replay démarre : réessaie dans quelques secondes.');
+      this.session = v.files.at(-1).time;
+      return this.session;
+    });
+  }
+  endSession() { this.session = null; }
+  snapshot(video, mic, game, from = null) {
     if (this.closed) return Promise.reject(Error('Le replay a redémarré. Réessaie dans quelques secondes.'));
     // Épingler les segments rapidement, puis copier hors de la file de capture.
     // Un clip long ne doit pas bloquer l'arrivée de nouvelles images pendant sa sauvegarde.
     const plan = this.run(() => {
       const v = this.tracks.video;
       if (v.files.length < 2) throw Error('Clip pas encore prêt : quelques secondes d’enregistrement sont nécessaires.');
-      const cutoff = v.files.at(-1).time - this.seconds * 1000;
+      const cutoff = from ?? v.files.at(-1).time - this.seconds * 1000;
       let micSaved = false, gameSaved = false, duration = 0;
       const tracks = [];
       for (const [kind, dest] of [['video', video], ['mic', mic], ['game', game]]) {

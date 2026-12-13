@@ -1,8 +1,8 @@
 {
   "name": "history-clips",
   "productName": "History Clips",
-  "version": "0.9.6",
-  "releaseNotes": "Nouveau mode Détails élevés activé par défaut : débit supérieur et compression adaptative AMD pour mieux préserver les textures et les mouvements rapides. Choix Standard pour des fichiers plus légers. Résolution native conservée, sans agrandissement artificiel.",
+  "version": "0.10.0",
+  "releaseNotes": "Qualité Ultra type Medal (qualité constante, beaucoup plus net en mouvement rapide comme Rocket League), option H.265, résolution native et 120 i/s. Nouveau : enregistrement de session (F10), export GIF, version Discord sous 10 Mo. Appli plus légère : plus d’animations ni de flous permanents. Capture d’écran F9 sur l’écran du jeu.",
   "description": "Garde tes meilleurs moments de jeu : replay en fond, découpe, galerie par jeu et partage sur Discord",
   "main": "src/main.js",
   "type": "module",

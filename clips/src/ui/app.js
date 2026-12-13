@@ -10,7 +10,7 @@ const STEAM = (id, f) => `https://cdn.akamai.steamstatic.com/steam/apps/${id}/${
 const DEMO = {
   list: async () => [['Rocket League', 3], ['FiveM', 2], ['Fortnite', 1]].flatMap(([g, n], i) => Array.from({ length: n }, (_, k) => ({ token: `${i}${k}`, game: g, name: `${g} ${k + 1}`, at: Date.now() - (i * 3 + k) * 3_600_000, size: 42e6, image: false, fav: k === 0, url: '' }))),
   art: async () => ({ 'Rocket League': { img: STEAM(252950, 'header.jpg'), logo: STEAM(252950, 'logo.png'), hero: STEAM(252950, 'library_hero.jpg') }, FiveM: { img: STEAM(271590, 'header.jpg'), logo: STEAM(271590, 'logo.png'), hero: STEAM(271590, 'library_hero.jpg') }, Fortnite: {} }),
-  settings: async () => ({ hotMark: 'F7', replay: true, rec: 'on', inGame: 'Rocket League', seconds: 30, height: 1080, fps: 60, audio: true, sound: true, source: 'screen', onlyGame: true, gamePriority: true, maxGB: 0, theme: 'jaune', hotClip: 'F8', hotShot: 'F9', autostart: true, dir: 'C:\\Users\\toi\\Videos\\History Clips', version: 'démo' }),
+  settings: async () => ({ hotMark: 'F7', hotRec: 'F10', quality: 'ultra', codec: 'h264', session: null, replay: true, rec: 'on', inGame: 'Rocket League', seconds: 30, height: 1080, fps: 60, audio: true, sound: true, source: 'screen', onlyGame: true, gamePriority: true, maxGB: 0, theme: 'jaune', hotClip: 'F8', hotShot: 'F9', autostart: true, dir: 'C:\\Users\\toi\\Videos\\History Clips', version: 'démo' }),
   account: async () => ({ compte: { pseudo: 'Alex' } }), setSettings: async () => ({ ok: true }), updGet: async () => ({ state: 'idle' }),
 };
 const api = new Proxy(window.hc ?? DEMO, { get: (t, k) => t[k] ?? (typeof k === 'string' && k.startsWith('on') ? () => {} : async () => null) });
@@ -166,7 +166,7 @@ function openViewer(c) {
   releaseClipMedia(); cur = c;
   $('vStatus').hidden = true;
   $('vTitle').textContent = `${c.name} · ${c.game}`;
-  $('vImg').hidden = !c.image; $('vVideo').hidden = c.image; $('trim').hidden = c.image; $('vExport').hidden = c.image; $('vCopy').hidden = !c.image;
+  $('vImg').hidden = !c.image; $('vVideo').hidden = c.image; $('trim').hidden = c.image; $('vExport').hidden = c.image; $('vCopy').hidden = !c.image; $('vGif').hidden = c.image; $('vCompress').hidden = c.image;
   if (c.image) $('vImg').src = c.url; else { $('vVideo').src = c.url; $('vVideo').load(); $('vVideo').play().catch(e => { if (cur === c && e.name !== 'AbortError') { $('vStatus').hidden = false; $('vStatus').textContent = 'Clique sur Lecture. Si le clip reste bloqué, ouvre-le depuis son dossier ou réessaie sa réparation.'; } }); }
   $('vFav').textContent = c.fav ? '⭐ Retirer des favoris' : '⭐ Favori';
   $('viewer').showModal();
@@ -347,6 +347,17 @@ async function shareLink(c) {
   toast(r?.ok ? '🔗 Lien copié ! Colle-le où tu veux (valable 7 jours)' : r?.error ?? 'Lien impossible');
 }
 $('vVertical').addEventListener('click', () => vertical(cur));
+$('vGif').addEventListener('click', async () => {
+  const c = cur, full = !dur || (tA < 0.05 && tB > dur - 0.05);
+  toast(full ? '🎞 GIF des 15 premières secondes… (choisis un passage avec les poignées pour le viser)' : '🎞 Création du GIF…');
+  const r = await clipAction(c, () => api.gif(c.token, full ? 0 : tA, full ? null : tB));
+  toast(r?.ok ? '🎞 GIF prêt (dans le même dossier)' : r?.error ?? 'GIF impossible');
+});
+$('vCompress').addEventListener('click', async () => {
+  const c = cur; toast('🗜 Compression pour Discord…');
+  const r = await clipAction(c, () => api.compress(c.token));
+  toast(r?.ok ? `🗜 Version Discord prête : ${String(r.mb ?? '').replace('.', ',')} Mo` : r?.error ?? 'Compression impossible'); if (r?.ok) load();
+});
 $('vLink').addEventListener('click', () => shareLink(cur));
 
 // ---------- Montage : choisir plusieurs clips dans l'ordre, puis les assembler ----------
@@ -501,7 +512,7 @@ async function paintSettings() {
   const s = settings;
   $('captureStats').textContent = s.captureBackend === 'native' && s.captureStats ? `Encodeur : ${Math.round(s.captureStats.fps)} i/s mesurées (cible ${s.fps})` : s.nativeFailure ? 'Mode compatible actif après une interruption de capture : la fluidité peut être réduite.' : 'La cadence mesurée apparaît pendant la capture native.';
   $('sReplay').checked = s.replay; $('sSeconds').value = String(s.seconds); $('sHeight').value = String(s.height); $('sFps').value = String(s.fps);
-  $('sQuality').value = s.quality ?? 'high';
+  $('sQuality').value = s.quality ?? 'ultra'; $('sCodec').value = s.codec ?? 'h264';
   $('sAudio').checked = s.audio; $('sMic').checked = Boolean(s.mic); $('sMicVol').value = String(s.micVol ?? 100); $('oMicVol').textContent = `${s.micVol ?? 100} %`; $('sSound').checked = s.sound; $('sOnlyGame').checked = s.onlyGame; $('sPriority').checked = s.gamePriority; $('sAuto').checked = s.autostart;
   $('sGameVol').value = String(s.gameVol ?? 100); $('oGameVol').textContent = `${s.gameVol ?? 100} %`;
   $('sMax').value = String(s.maxGB ?? 0); $('sDir').textContent = s.dir; $('sVer').textContent = `History Clips ${s.version}`;
@@ -514,6 +525,7 @@ async function paintSettings() {
 const setP = async (p, msg) => { const r = await api.setSettings(p); if (r?.ok === false) toast(r.error); else if (msg) toast(msg); settings = await api.settings() ?? settings; paintPill(); render(); return r; };
 $('sReplay').addEventListener('change', (e) => setP({ replay: e.target.checked }, e.target.checked ? '🔴 Replay actif' : '⏸ Replay en pause'));
 $('sQuality').addEventListener('change', e => setP({ quality: e.target.value }, '✅ Qualité de compression enregistrée'));
+$('sCodec').addEventListener('change', e => setP({ codec: e.target.value }, e.target.value === 'hevc' ? '✅ H.265 activé (repli auto en H.264 si la carte ne le gère pas)' : '✅ H.264 activé'));
 for (const [id, k] of [['sSeconds', 'seconds'], ['sHeight', 'height'], ['sFps', 'fps'], ['sMax', 'maxGB']]) $(id).addEventListener('change', (e) => setP({ [k]: Number(e.target.value) }, '✅ Réglage enregistré'));
 $('sMicVol').addEventListener('input', (e) => { $('oMicVol').textContent = `${e.target.value} %`; });
 $('sMicVol').addEventListener('change', (e) => setP({ micVol: Number(e.target.value) }, '🎙 Volume du micro enregistré'));
@@ -523,7 +535,7 @@ for (const [id, k] of [['sMic', 'mic'], ['sAudio', 'audio'], ['sSound', 'sound']
 $('sSource').addEventListener('click', async (e) => { const b = e.target.closest('[data-val]'); if (b) { await setP({ source: b.dataset.val }, b.dataset.val === 'game' ? '🎮 Seul le jeu sera filmé' : '🖥 Tout l’écran sera filmé'); paintSettings(); } });
 $('sPreset').addEventListener('click', async (e) => {
   const v = e.target.closest('[data-val]')?.dataset.val; if (!v) return;
-  await setP({ perf: { height: 720, fps: 30 }, eq: { height: 1080, fps: 60 }, qual: { height: 1440, fps: 60 } }[v], '⚡ Réglage appliqué'); paintSettings();
+  await setP({ perf: { height: 720, fps: 30 }, eq: { height: 1080, fps: 60 }, qual: { height: 0, fps: 60, quality: 'ultra' } }[v], '⚡ Réglage appliqué'); paintSettings();
 });
 $('themes').addEventListener('click', async (e) => { const b = e.target.closest('[data-theme]'); if (!b) return; document.body.dataset.theme = b.dataset.theme; await setP({ theme: b.dataset.theme }); paintSettings(); });
 $('sPick').addEventListener('click', async () => { const d = await api.pickFolder(); if (d) { $('sDir').textContent = d; load(); } });
@@ -577,7 +589,24 @@ document.querySelectorAll('[data-hk]').forEach((b) => b.addEventListener('click'
   };
   document.addEventListener('keydown', onKey, true);
 }));
+let recTimer = null;
+function paintRec() {
+  const at = settings.session, b = $('recBtn');
+  b.classList.toggle('live', Boolean(at));
+  if (!at) { clearInterval(recTimer); recTimer = null; b.textContent = '⏺ Enregistrer'; return; }
+  const s = Math.max(0, Math.floor((Date.now() - at) / 1000));
+  b.textContent = `⏹ Arrêter · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  recTimer ??= setInterval(paintRec, 1000);
+}
+$('recBtn').addEventListener('click', async () => {
+  const stopping = Boolean(settings.session);
+  if (stopping) toast('⏹ Enregistrement arrêté : préparation de la vidéo…');
+  const r = await api.session();
+  if (r?.ok === false) toast(r.error ?? 'Enregistrement impossible'); else if (!stopping) toast(`⏺ Enregistrement lancé (${keyText(settings.hotRec).replace(/<[^>]+>/g, '')} pour arrêter)`); else if (r?.ok) toast('🎬 Session enregistrée dans tes clips');
+  settings = await api.settings() ?? settings; paintRec();
+});
 function paintPill() {
+  paintRec();
   const rec = settings.rec ?? 'off';
   $('replayPill').classList.toggle('on', rec === 'on'); $('replayPill').classList.toggle('wait', rec === 'wait');
   $('replayPill').querySelector('span').innerHTML = rec === 'on' ? `REC · ${keyText(settings.hotClip)}` : rec === 'wait' ? 'En attente d’un jeu' : settings.replay ? 'Replay…' : 'Replay en pause';

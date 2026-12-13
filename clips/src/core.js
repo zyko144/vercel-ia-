@@ -79,7 +79,7 @@ export function artMatch(term, name) {
 }
 
 /** Vidéo native inchangée, audio PC/micro synchronisés sur leur démarrage respectif. */
-export function nativeMixArgs(video, audio, out, duration) {
+export function nativeMixArgs(video, audio, out, duration, { hevc = false } = {}) {
   const args = ['-y','-i',video], graph = [];
   const shift = delta => delta >= 0 ? `adelay=${Math.round(delta*1000)}:all=1` : `atrim=start=${(-delta).toFixed(3)},asetpts=PTS-STARTPTS`;
   audio.forEach((a,i) => {
@@ -94,5 +94,17 @@ export function nativeMixArgs(video, audio, out, duration) {
       args.push('-map',`[${kind}]`,`-disposition:a:${track}`,'0',`-metadata:s:a:${track}`,'title='+title); track++;
     }
   } else args.push('-map','0:v:0','-an');
-  return [...args,'-c:v','copy','-t',String(duration),'-movflags','+faststart',out];
+  return [...args,'-c:v','copy',...(hevc ? ['-tag:v','hvc1'] : []),'-t',String(duration),'-movflags','+faststart',out];
+}
+
+/** GIF net (palette calculée sur le passage) : 15 i/s, 480 px de large par défaut, 15 s max. */
+export function gifArgs(src, out, { start = 0, end = null, width = 480, fps = 15 } = {}) {
+  const from = Math.max(0, Number(start) || 0), dur = Math.min(15, Math.max(0.5, (end ?? from + 15) - from));
+  return ['-y', '-ss', from.toFixed(3), '-t', dur.toFixed(3), '-i', src, '-filter_complex', `[0:v]fps=${fps},scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`, '-loop', '0', out];
+}
+/** MP4 qui tient sous la limite d’envoi Discord (10 Mo sans Nitro) : débit calculé sur la durée. */
+export function compressArgs(src, out, { dur, targetMB = 9.5, factor = 1 } = {}) {
+  const audio = 128, total = Math.floor((targetMB * 8192 * factor) / Math.max(1, dur));
+  const video = Math.max(250, total - audio), height = video < 1800 ? 720 : 1080;
+  return ['-y', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', `scale=-2:'min(${height},ih)'`, '-c:v', 'libx264', '-preset', 'faster', '-b:v', `${video}k`, '-maxrate', `${video}k`, '-bufsize', `${video * 2}k`, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', `${audio}k`, '-ac', '2', '-movflags', '+faststart', out];
 }

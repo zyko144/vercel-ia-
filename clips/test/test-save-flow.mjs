@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import path from 'node:path';
 import {readFile} from 'node:fs/promises';
 const main=await readFile(new URL('../src/main.js',import.meta.url),'utf8');
-const source=main.slice(main.indexOf('async function saveClipWork(game)'),main.indexOf('/** Clip avec micro'));
+const source=main.slice(main.indexOf('async function saveClipWork(game'),main.indexOf('/** Clip avec micro'));
 for(const native of [false,true]){
  let resumeCopy;const copying=new Promise(r=>resumeCopy=r);let probes=0,active=0,maxActive=0;
  const pending=new Map(),events=[];

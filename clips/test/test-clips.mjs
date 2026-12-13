@@ -31,3 +31,12 @@ assert.ok(artMatch('Grand Theft Auto V', 'Grand Theft Auto V Legacy'));
 assert.ok(!artMatch('Google Chrome', 'Chrome Racer'));
 assert.ok(!artMatch('Discord', 'Disco Elysium'));
 console.log('✅ History Clips : bonnes images de jeu');
+{
+  const { gifArgs, compressArgs, nativeMixArgs: mix } = await import('../src/core.js');
+  const g = gifArgs('a.mp4', 'a.gif', { start: 2, end: 40 });
+  if (g[g.indexOf('-t') + 1] !== '15.000') throw Error('GIF limité à 15 s');
+  const c = compressArgs('a.mp4', 'b.mp4', { dur: 30 });
+  if (parseInt(c[c.indexOf('-b:v') + 1]) * 30 / 8192 > 9.5) throw Error('Compression au-dessus de 10 Mo');
+  if (!mix('v.mkv', [], 'o.mp4', 5, { hevc: true }).includes('hvc1')) throw Error('HEVC lisible sous Windows/Discord');
+  console.log('✅ Clips 0.10 : GIF, compression Discord, HEVC');
+}

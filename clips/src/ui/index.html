@@ -30,7 +30,7 @@
   <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="search" type="search" placeholder="Rechercher un clip, un jeu…" autocomplete="off"></label>
   <span class="pill" id="replayPill" title="État du replay"><b></b><span></span></span>
   <button type="button" class="updpill" id="updPill" hidden></button>
-  <button type="button" class="btn play sm" id="saveNow">🎬 Garder un clip</button>
+  <button type="button" class="btn ghost sm" id="recBtn">⏺ Enregistrer</button><button type="button" class="btn play sm" id="saveNow">🎬 Garder un clip</button>
   <button type="button" class="dcbtn" id="discordBtn" title="Rejoindre le serveur Discord History Clips"><svg class="dc" viewBox="0 0 24 24"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.6 1.3a18.3 18.3 0 0 0-5.6 0L8.6 3a19.7 19.7 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18.1a19.9 19.9 0 0 0 6 3l1.3-2a12.9 12.9 0 0 1-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.7-3.7-13.7zM8.3 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm7.4 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg></button>
   <div class="winbtns"><button data-win="min" title="Réduire">—</button><button data-win="max" title="Agrandir">▢</button><button data-win="close" class="x" title="Fermer (reste près de l’horloge)">✕</button></div>
 </header>
@@ -54,10 +54,11 @@
           <label class="toggle"><input type="checkbox" id="sReplay"><span></span>Replay actif (garde les dernières secondes quand tu appuies sur ta touche)</label>
           <div class="row"><span>Ce qui est filmé</span><div class="seg" id="sSource"><button data-val="screen">🖥 Écran entier</button><button data-val="game">🎮 Le jeu seulement</button></div></div>
           <div class="row"><span>Durée d’un clip</span><select id="sSeconds"><option value="15">15 secondes</option><option value="30">30 secondes</option><option value="60">1 minute</option><option value="120">2 minutes</option></select></div>
-          <div class="row"><span>Qualité</span><select id="sHeight"><option value="720">720p (léger)</option><option value="1080">1080p</option><option value="1440">1440p (lourd)</option></select></div>
-          <div class="row"><span>Compression vidéo</span><select id="sQuality"><option value="high">Détails élevés (plus d’espace)</option><option value="standard">Standard (fichiers plus légers)</option></select></div>
-          <p class="fine">Détails élevés privilégie les textures et les mouvements rapides. En 1080p60 natif, environ 300 Mo par minute, selon la scène. Ce mode ne change pas la résolution choisie.</p>
-          <div class="row"><span>Images par seconde</span><select id="sFps"><option value="30">30 i/s (léger)</option><option value="60">60 i/s (fluide)</option></select></div>
+          <div class="row"><span>Qualité</span><select id="sHeight"><option value="0">Native (taille de l’écran, la plus nette)</option><option value="720">720p (léger)</option><option value="1080">1080p</option><option value="1440">1440p (lourd)</option></select></div>
+          <div class="row"><span>Compression vidéo</span><select id="sQuality"><option value="ultra">Ultra · qualité constante type Medal (recommandé)</option><option value="high">Détails élevés (plus d’espace)</option><option value="standard">Standard (fichiers plus légers)</option></select></div>
+          <div class="row"><span>Format vidéo</span><select id="sCodec"><option value="h264">H.264 (lisible partout)</option><option value="hevc">H.265 / HEVC (plus net, même taille)</option></select></div>
+          <p class="fine">Ultra garde le même niveau de détail à chaque image, même quand la caméra tourne vite (Rocket League, FPS). Compte environ 400 à 600 Mo par minute en 1080p60. H.265 donne une image plus nette pour la même taille si ta carte graphique le gère.</p>
+          <div class="row"><span>Images par seconde</span><select id="sFps"><option value="30">30 i/s (léger)</option><option value="60">60 i/s (fluide)</option><option value="120">120 i/s (écran 120 Hz+, plus lourd)</option></select></div>
           <p class="fine" id="captureStats" role="status">La cadence mesurée apparaît pendant la capture native.</p>
           <label class="toggle"><input type="checkbox" id="sAudio"><span></span>Enregistrer le son du PC</label>
           <div class="row"><span>Volume jeu et musique dans le clip</span><span class="rng"><input type="range" id="sGameVol" min="0" max="200" step="10"><output id="oGameVol">100 %</output></span></div>
@@ -70,7 +71,7 @@
           <h3>⚡ Performance <small>(pour ne pas perdre de FPS en jeu)</small></h3>
           <label class="toggle"><input type="checkbox" id="sOnlyGame"><span></span>Enregistrer seulement quand un jeu est en plein écran (0 ressource utilisée le reste du temps)</label>
           <label class="toggle"><input type="checkbox" id="sPriority"><span></span>Priorité au jeu pendant les exports et le montage</label>
-          <div class="row"><span>Réglage rapide</span><div class="seg" id="sPreset"><button data-val="perf">🚀 Max FPS (720p 30)</button><button data-val="eq">⚖ Équilibré (1080p 60)</button><button data-val="qual">💎 Qualité (1440p 60)</button></div></div>
+          <div class="row"><span>Réglage rapide</span><div class="seg" id="sPreset"><button data-val="perf">🚀 Max FPS (720p 30)</button><button data-val="eq">⚖ Équilibré (1080p 60)</button><button data-val="qual">💎 Qualité max (native 60, Ultra)</button></div></div>
           <p class="fine">L’encodage utilise la carte graphique quand elle le permet. Le mode « Max FPS » coûte le moins en jeu.</p>
         </div>
         <div class="pane glass" data-p="keys">
@@ -78,6 +79,7 @@
           <div class="row"><span>🎬 Garder un clip</span><button type="button" class="btn ghost sm" data-hk="hotClip"></button></div>
           <div class="row"><span>📸 Capture d’écran</span><button type="button" class="btn ghost sm" data-hk="hotShot"></button></div>
           <div class="row"><span>📍 Marqueur (kill, victoire…) dans le clip</span><button type="button" class="btn ghost sm" data-hk="hotMark"></button></div>
+          <div class="row"><span>⏺ Enregistrer / arrêter la session</span><button type="button" class="btn ghost sm" data-hk="hotRec"></button></div>
         </div>
         <div class="pane glass" data-p="disk">
           <h3>📁 Stockage</h3>
@@ -159,6 +161,8 @@
     <button type="button" class="btn play" id="vDiscord">📤 Discord</button>
     <button type="button" class="btn" id="vExport">⬇ Exporter en MP4</button>
     <button type="button" class="btn" id="vVertical">📱 Vertical</button>
+    <button type="button" class="btn" id="vGif">🎞 GIF</button>
+    <button type="button" class="btn" id="vCompress">🗜 10 Mo Discord</button>
     <button type="button" class="btn" id="vLink">🔗 Lien</button>
     <button type="button" class="btn" id="vCopy" hidden>📋 Copier l’image</button>
     <button type="button" class="btn ghost" id="vFav">⭐ Favori</button>

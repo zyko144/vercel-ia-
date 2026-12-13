@@ -297,3 +297,20 @@ body.picking .card { outline: 2px dashed rgba(var(--rgb), .35); outline-offset: 
 .tl .mk { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border: 0; padding: 0; border-radius: 2px; background: #ff4d6d; box-shadow: 0 0 8px #ff4d6d; z-index: 4; cursor: pointer; }
 .statrow { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 12px; padding: 8px 10px; border-radius: 10px; background: #ffffff0d; }
 .statrow small { grid-column: 1 / -1; opacity: .6; }
+
+/* ---------- Version légère (0.10) : aucun effet GPU permanent ----------
+   Plus de néon tournant, de bulles floues animées ni de flou d’arrière-plan :
+   la fenêtre ne redessine plus rien en continu, même ouverte pendant une partie. */
+.neon, .sidebg, #ambient { display: none !important; }
+*, *::before, *::after { backdrop-filter: none !important; }
+.glass { background: linear-gradient(135deg, #1b1716, #141112); }
+.top { background: #0e0b0d; }
+.tag, .back { background: rgba(0, 0, 0, .75); }
+#toast { background: #1e1914; }
+dialog::backdrop { background: rgba(4, 3, 6, .82); }
+.view { animation: none; }
+.brandmark img, .authlogo, .updcard img { animation: none; }
+.pill.on b, .recdot.on i { animation: none; }
+.card, .gcard { transition: box-shadow .15s; }
+#recBtn.live { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+.card:hover, .gcard:hover { transform: none; }
