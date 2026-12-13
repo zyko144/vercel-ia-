@@ -361,3 +361,5 @@ body { background: #0b0a0c; }
 .mobileqr { display: flex; gap: 18px; align-items: center; margin: 6px 0 12px; }
 .mobileqr img { width: 190px; height: 190px; border-radius: 12px; background: #fff; padding: 6px; flex: none; }
 .mobileqr p { margin: 0 0 6px; } .mobileqr code { display: block; padding: 8px 10px; border-radius: 8px; background: #1b1a1f; font-size: 12px; word-break: break-all; margin-bottom: 8px; user-select: text; }
+.lan { margin: 4px 0 10px; } .lan summary { cursor: pointer; color: #cfc9d3; font-size: 13px; margin-bottom: 8px; }
+.lan .mobileqr img { width: 130px; height: 130px; }

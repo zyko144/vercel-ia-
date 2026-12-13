@@ -572,18 +572,22 @@ const lanIp = () => {
 };
 const mobileUrl = () => (mobileSrv && lanIp() ? `http://${lanIp()}:${mobileSrv.address().port}/m/${st.mobileKey}/` : null);
 async function setMobile(on) {
-  if (!on) { const s = mobileSrv; mobileSrv = null; s?.close(); return; }
+  if (!on) { stopTunnel(); const s = mobileSrv; mobileSrv = null; s?.close(); return; }
   if (mobileSrv) return;
   if (!st.mobileKey) { st.mobileKey = randomBytes(18).toString('base64url'); saveSt(); }
   const srv = http.createServer((req, res) => { mobileReq(req, res).catch(() => { if (!res.headersSent) res.writeHead(500); res.end(); }); });
   const listen = port => new Promise((ok, ko) => { srv.once('error', ko); srv.listen(port, '0.0.0.0', () => { srv.off('error', ko); ok(); }); });
   await listen(st.mobilePort || 47321).catch(() => listen(0));
   st.mobilePort = srv.address().port; saveSt(); mobileSrv = srv;
+  void startTunnel().catch(() => {});
 }
 const MOBILE_FILES = { 'mobile.js': 'text/javascript; charset=utf-8', 'mobile.css': 'text/css; charset=utf-8', 'icon.png': 'image/png' };
 async function mobileReq(req, res) {
   const u = new URL(req.url, 'http://x'), prefix = `/m/${st.mobileKey}/`;
+  // L’appli mobile en ligne (https) lit la galerie à travers le tunnel : lien secret, sans cookie, donc CORS ouvert.
+  res.setHeader('Access-Control-Allow-Origin', '*');
   const send = (code, type, body = '') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }); res.end(body); };
+  if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD'); res.setHeader('Access-Control-Allow-Headers', 'Range'); return send(204, 'text/plain'); }
   if (!st.mobileKey || !u.pathname.startsWith(prefix)) return send(404, 'text/plain');
   const rest = decodeURIComponent(u.pathname.slice(prefix.length));
   if (rest === '') return send(200, 'text/html; charset=utf-8', await readFile(path.join(here, 'ui', 'mobile.html')));
@@ -616,9 +620,40 @@ async function mobileReq(req, res) {
   }
   send(404, 'text/plain');
 }
+// ---------- Accès partout (4G, autre Wi-Fi) : tunnel https Cloudflare, adresse retrouvée par l’appli mobile via le compte ----------
+const MOBILE_WEB = 'https://history-clips.vercel.app';
+let tunnel = null, tunnelUrl = null, tunnelBeat = null;
+async function ensureCloudflared() {
+  const f = path.join(app.getPath('userData'), 'cloudflared.exe');
+  if (await stat(f).then(s => s.size > 5e6, () => false)) return f;
+  const r = await fetch('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe', { signal: AbortSignal.timeout(180_000) });
+  if (!r.ok) throw Error('téléchargement du tunnel impossible');
+  await writeFile(`${f}.part`, Buffer.from(await r.arrayBuffer())); await rename(`${f}.part`, f);
+  return f;
+}
+async function registerPc() {
+  if (!tunnelUrl || !tokenGet() || !st.mobileKey) return;
+  await api('/api/compte/clips/pc', { method: 'POST', body: { url: `${tunnelUrl}/m/${st.mobileKey}/`, nom: os.hostname() } });
+}
+async function startTunnel() {
+  if (tunnel || !mobileSrv || !tokenGet() || process.platform !== 'win32') return;
+  const bin = await ensureCloudflared();
+  if (tunnel || !mobileSrv) return;
+  const p = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${mobileSrv.address().port}`], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  tunnel = p;
+  const onData = d => { const u = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(String(d))?.[0]; if (u && tunnel === p && !tunnelUrl) { tunnelUrl = u; void registerPc(); changed(); } };
+  p.stdout.on('data', onData); p.stderr.on('data', onData);
+  p.on('exit', () => { if (tunnel !== p) return; tunnel = null; tunnelUrl = null; if (st.mobile && !app.quitting) setTimeout(() => void startTunnel().catch(() => {}), 15_000); });
+  clearInterval(tunnelBeat); tunnelBeat = setInterval(() => void registerPc(), 10 * 60_000);
+}
+function stopTunnel() {
+  clearInterval(tunnelBeat); const p = tunnel; tunnel = null; tunnelUrl = null; p?.kill();
+  if (tokenGet()) void api('/api/compte/clips/pc', { method: 'POST', body: { url: '' } });
+}
 ipcMain.handle('mobile:get', async () => {
   const url = mobileUrl();
-  return { on: Boolean(st.mobile), url, qr: url ? await QRCode.toDataURL(url, { margin: 1, width: 220, color: { dark: '#000000', light: '#ffffff' } }) : null, noLan: Boolean(st.mobile && !lanIp()) };
+  if (st.mobile) void startTunnel().catch(() => {});
+  return { on: Boolean(st.mobile), url, web: MOBILE_WEB, away: tunnelUrl ? 'on' : tokenGet() ? 'starting' : 'login', webQr: await QRCode.toDataURL(MOBILE_WEB, { margin: 1, width: 220 }), qr: url ? await QRCode.toDataURL(url, { margin: 1, width: 220, color: { dark: '#000000', light: '#ffffff' } }) : null, noLan: Boolean(st.mobile && !lanIp()) };
 });
 
 // ---------- Enregistrement de session (comme le mode « Record » de Medal) ----------
@@ -934,6 +969,7 @@ const device = () => { st.deviceId ??= randomUUID(); return st.deviceId; };
 function loggedIn(r) {
   if (!r.token) return { ok: false, error: r.error ?? 'Connexion impossible.' };
   st.compte = r.compte ?? null; st.skip = false; tokenSet(r.token); send('account:changed');
+  if (st.mobile) setTimeout(() => void startTunnel().catch(() => {}), 500);
   return { ok: true, compte: st.compte };
 }
 // Avis sur l'appli (note, commentaire, capture facultative) : affichés dans le bandeau des avis du site
@@ -1034,7 +1070,7 @@ ipcMain.handle('settings:set', (_e, p) => {
   if ('micId' in p && typeof p.micId === 'string' && p.micId.length < 300) { st.micId = p.micId; restart = true; }
   for (const k of ['autoGoal', 'autoMore', 'autoPeaks']) if (k in p) st[k] = Boolean(p[k]);
   if ('mobile' in p) { st.mobile = Boolean(p.mobile); void setMobile(st.mobile).catch(() => {}); }
-  if (p.mobileReset) { st.mobileKey = randomBytes(18).toString('base64url'); }
+  if (p.mobileReset) { st.mobileKey = randomBytes(18).toString('base64url'); void registerPc(); }
   if ('micVol' in p) st.micVol = Math.max(0, Math.min(200, Math.round(Number(p.micVol) || 0)));
   if ('gameVol' in p) st.gameVol = Math.max(0, Math.min(200, Math.round(Number(p.gameVol) || 0)));
   if ('autostart' in p) { st.autostart = Boolean(p.autostart); if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: st.autostart, args: ['--demarrage'] }); }
@@ -1122,7 +1158,7 @@ app.on('before-quit', (e) => {
   }
   app.quitting = true; fgProc?.kill();
 });
-app.on('will-quit', () => { captureRecovery.stop(); globalShortcut.unregisterAll(); });
+app.on('will-quit', () => { tunnel?.kill(); captureRecovery.stop(); globalShortcut.unregisterAll(); });
 app.whenReady().then(async () => {
   void prepareClipNotice().catch(() => {});
   try { st = { ...DEFAULTS, ...JSON.parse(await readFile(SET_FILE(), 'utf8')) }; } catch { /* premier lancement */ }

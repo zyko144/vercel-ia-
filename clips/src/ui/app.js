@@ -10,7 +10,7 @@ const DEMO = {
   list: async () => [['Rocket League', 3], ['FiveM', 2], ['Fortnite', 1]].flatMap(([g, n], i) => Array.from({ length: n }, (_, k) => ({ marks: k === 1 ? [4, 12] : [], token: `${i}${k}`, game: g, name: i === 0 && k === 0 ? 'Rocket League 2026-12-13 23-41-07 (but)' : `${g} ${k + 1}`, at: Date.now() - (i * 3 + k) * 3_600_000, size: 42e6, image: false, fav: k === 0, url: '' }))),
   art: async () => ({ 'Rocket League': { img: STEAM(252950, 'header.jpg'), logo: STEAM(252950, 'logo.png'), hero: STEAM(252950, 'library_hero.jpg') }, FiveM: { img: STEAM(271590, 'header.jpg'), logo: STEAM(271590, 'logo.png'), hero: STEAM(271590, 'library_hero.jpg') }, Fortnite: {} }),
   settings: async () => ({ rl: { state: 'on', me: 'Ath', ini: 'active' }, hotMark: 'F7', hotRec: 'F10', quality: 'ultra', codec: 'h264', session: null, replay: true, rec: 'on', inGame: 'Rocket League', seconds: 30, height: 1080, fps: 60, audio: true, sound: true, source: 'screen', onlyGame: true, gamePriority: true, maxGB: 0, theme: 'jaune', hotClip: 'F8', hotShot: 'F9', autostart: true, dir: 'C:\\Users\\toi\\Videos\\History Clips', version: 'démo' }),
-  account: async () => ({ compte: { pseudo: 'Alex' } }), mobile: async () => ({ on: true, url: 'http://192.168.1.24:47321/m/k3y-secr3t/', qr: 'icon.png' }), setSettings: async () => ({ ok: true }), updGet: async () => ({ state: 'idle' }),
+  account: async () => ({ compte: { pseudo: 'Alex' } }), mobile: async () => ({ on: true, url: 'http://192.168.1.24:47321/m/k3y-secr3t/', qr: 'icon.png', web: 'https://history-clips.vercel.app', webQr: 'icon.png', away: 'on' }), setSettings: async () => ({ ok: true }), updGet: async () => ({ state: 'idle' }),
 };
 const api = new Proxy(window.hc ?? DEMO, { get: (t, k) => t[k] ?? (typeof k === 'string' && k.startsWith('on') ? () => {} : async () => null) });
 const toast = (m) => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3200); };
@@ -429,14 +429,15 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') menu.hidden = true;
 // ---------- Mobile : QR code à scanner, galerie sur le téléphone ----------
 async function showMobile() {
   const m = await api.mobile() ?? { on: false };
+  const away = m.away === 'on' ? '✅ Prêt : ouvre l’appli, connecte-toi, tes clips apparaissent' : m.away === 'starting' ? '⏳ Connexion sécurisée en cours… (quelques secondes)' : '⚠ Connecte ton compte History sur ce PC pour l’accès partout';
   const body = !m.on
-    ? `<p class="fine">Regarde tes clips sur ton téléphone, en qualité d’origine, avec les mêmes catégories que sur le PC. Le téléphone doit être sur le <b>même Wi-Fi</b> que le PC.</p><div class="choice"><button type="button" class="btn play" data-to="on">📱 Activer l’accès mobile<small>Windows peut demander d’autoriser History Clips : accepte pour les réseaux privés</small></button></div>`
-    : m.url
-      ? `<div class="mobileqr"><img src="${m.qr}" alt="QR code"><div><p><b>Scanne avec l’appareil photo de ton téléphone</b></p><p class="fine">Ou tape cette adresse dans le navigateur :</p><code>${esc(m.url)}</code><p class="fine">Astuce : « Ajouter à l’écran d’accueil » pour l’ouvrir comme une appli. Le lien est secret : ne le partage pas.</p></div></div><div class="choice"><button type="button" class="btn ghost" data-to="reset">🔑 Changer le lien secret</button><button type="button" class="btn ghost danger" data-to="off">Désactiver</button></div>`
-      : '<p class="fine">Aucun réseau Wi-Fi ou Ethernet trouvé sur ce PC.</p><div class="choice"><button type="button" class="btn ghost" data-to="off">Désactiver</button></div>';
+    ? `<p class="fine">Regarde tes clips sur ton téléphone, en qualité d’origine, avec les mêmes catégories que sur le PC : chez toi en Wi-Fi ou ailleurs en 4G/5G.</p><div class="choice"><button type="button" class="btn play" data-to="on">📱 Activer l’accès mobile<small>Windows peut demander d’autoriser History Clips : accepte</small></button></div>`
+    : `<div class="mobileqr"><img src="${m.webQr}" alt="QR code"><div><p><b>1. Scanne pour ouvrir l’appli History Clips</b></p><code>${esc(m.web)}</code><p><b>2. Ajoute-la à l’écran d’accueil</b> <span class="fine">(Partager › Sur l’écran d’accueil)</span></p><p><b>3. Connecte-toi avec ton compte History</b></p><p class="fine">${away}</p></div></div>
+       ${m.url ? `<details class="lan"><summary>Chez toi, sur le même Wi-Fi (le plus rapide)</summary><div class="mobileqr"><img src="${m.qr}" alt="QR code Wi-Fi"><div><p class="fine">Lien direct vers ton PC, sans passer par Internet :</p><code>${esc(m.url)}</code></div></div></details>` : ''}
+       <div class="choice"><button type="button" class="btn ghost" data-to="reset">🔑 Changer le lien secret</button><button type="button" class="btn ghost danger" data-to="off">Désactiver</button></div>`;
   ask('📱 Tes clips sur mobile', body, null, async v => {
-    await setP(v === 'on' ? { mobile: true } : v === 'off' ? { mobile: false } : { mobileReset: true }, v === 'on' ? '📱 Accès mobile activé' : v === 'off' ? 'Accès mobile coupé' : '🔑 Nouveau lien créé : rescanne le QR code');
-    if (v !== 'off') setTimeout(showMobile, 300);
+    await setP(v === 'on' ? { mobile: true } : v === 'off' ? { mobile: false } : { mobileReset: true }, v === 'on' ? '📱 Accès mobile activé' : v === 'off' ? 'Accès mobile coupé' : '🔑 Nouveau lien secret');
+    if (v !== 'off') setTimeout(showMobile, 1500);
   });
 }
 $('mobileBtn').addEventListener('click', showMobile);
