@@ -54,3 +54,9 @@ console.log('✅ History Clips : bonnes images de jeu');
   if (findPeaks(Array(300).fill(-40)).length) throw Error('aucun pic sur son plat');
   console.log('✅ Actions : ini Rocket League, messages Stats API, moments forts au son');
 }
+{
+  const { readFile } = await import('node:fs/promises');
+  const [a, b] = await Promise.all([readFile(new URL('../src/ui/mobile.js', import.meta.url), 'utf8'), readFile(new URL('../web/mobile.js', import.meta.url), 'utf8')]);
+  if (a !== b) throw Error('web/mobile.js doit être une copie exacte de src/ui/mobile.js');
+  console.log('✅ Mobile : appli en ligne et galerie du PC identiques');
+}

@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import os from 'node:os';
 
 // Desktop Duplication Windows + encodeur matériel ; aucun encodeur CPU continu en secours.
 const HW = ['h264_nvenc', 'h264_amf', 'h264_qsv', 'hevc_nvenc', 'hevc_amf', 'hevc_qsv'];
@@ -38,6 +39,8 @@ export function nativeCaptureArgs({ height = 1080, fps = 60, enc, width = 1920, 
 }
 export function startNativeCapture(bin, options, onChunk, onFailure, spawnImpl = spawn) {
   const child = spawnImpl(bin, nativeCaptureArgs(options), { windowsHide: true, stdio: ['ignore','pipe','pipe'] });
+  // Comme OBS : la capture passe juste avant les tâches de fond, pour ne pas sauter d’images quand le jeu charge le PC.
+  try { if (child.pid) os.setPriority(child.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* pas grave */ }
   let stopped = false, ready = false, error = '', resolveReady, rejectReady;
   const result = { startedAt: 0, stats: null, ready: new Promise((r,j) => { resolveReady=r; rejectReady=j; }), stop: () => { stopped=true; clearTimeout(timer); child.kill(); if (!ready) rejectReady(Error('Capture arrêtée')); } };
   const fail = e => { if (stopped) return; stopped=true; clearTimeout(timer); child.kill(); if (!ready) rejectReady(e); else onFailure(e); };

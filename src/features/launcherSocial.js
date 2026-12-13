@@ -180,6 +180,17 @@ export async function handleSocialApi(req, res, url, { readJson, readBinary, sen
   const accs = await accounts();
   const done = (status, payload) => { save(KEY, d); return send(res, status, payload); };
 
+  // History Clips mobile : le PC publie l’adresse sécurisée (https) de sa galerie, le téléphone la retrouve avec le même compte.
+  if (route === 'POST /api/compte/clips/pc' || route === 'GET /api/compte/clips/pc') {
+    const pcs = (await load('clips-pc', {})) ?? {};
+    if (req.method === 'GET') { const p = pcs[id]; return send(res, 200, p && Date.now() - p.at < 30 * 60_000 ? { url: p.url, nom: p.nom, at: p.at } : { url: null }); }
+    const u = String(body.url ?? '');
+    if (!u) delete pcs[id];
+    else if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/m\/[\w-]{20,40}\/$/.test(u)) return send(res, 400, { error: 'Adresse refusée.' });
+    else pcs[id] = { url: u, nom: text(body.nom, 40) || 'PC', at: Date.now() };
+    save('clips-pc', pcs);
+    return send(res, 200, { ok: true });
+  }
   if (route === 'GET /api/compte/amis') return send(res, 200, view(d, accs, id));
 
   if (route === 'POST /api/compte/amis/ajouter') {

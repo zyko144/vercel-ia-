@@ -6,19 +6,21 @@ const when = t => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: '
 const hue = g => [...g].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 40);
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 let clips = [], art = {}, view = 'tout', game = null, cur = null;
+// Sur le PC : adresses relatives. Dans l’appli en ligne : adresse sécurisée du PC (window.CLIPS_BASE).
+const B = p => (window.CLIPS_BASE ?? '') + p;
 
 function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600); }
 async function load() {
   try {
-    const r = await (await fetch('api/list', { cache: 'no-store' })).json();
+    const r = await (await fetch(B('api/list'), { cache: 'no-store' })).json();
     clips = r.clips ?? []; art = r.art ?? {}; document.body.dataset.theme = r.theme ?? 'jaune';
-  } catch { toast('PC injoignable : History Clips doit être ouvert, sur le même Wi-Fi'); }
+  } catch { if (window.CLIPS_OFFLINE) return window.CLIPS_OFFLINE(); toast('PC injoignable : History Clips doit être ouvert, sur le même Wi-Fi'); }
   render();
 }
 const tag = c => /\((but|passe décisive|arrêt décisif|session)\)/i.exec(c.name)?.[1];
 function card(c) {
   const k = tag(c), badge = k ? `${/but/i.test(k) ? '⚽' : k === 'session' ? '⏺' : '🔥'} ${esc(k)}` : c.marks?.length ? `🔥 ${c.marks.length}` : '';
-  const img = c.image ? `f/${c.token}.png` : `t/${c.token}.jpg`;
+  const img = B(c.image ? `f/${c.token}.png` : `t/${c.token}.jpg`);
   return `<button class="card" data-t="${esc(c.token)}"><div class="thumb"><img src="${img}" alt="" loading="lazy" decoding="async">${badge ? `<span class="badge">${badge}</span>` : ''}${c.fav ? '<span class="star">⭐</span>' : ''}</div><div class="info"><b>${esc(c.name)}</b><small>${esc(c.game)} · ${when(c.at)}${c.image ? '' : ` · ${size(c.size)}`}</small></div></button>`;
 }
 function render() {
@@ -45,7 +47,7 @@ function render() {
 function open(c) {
   cur = c; $('player').hidden = false; document.body.style.overflow = 'hidden';
   $('pName').textContent = c.name; $('pMeta').textContent = `${c.game} · ${when(c.at)}${c.image ? '' : ` · ${size(c.size)}`}`;
-  const src = `f/${c.token}.${c.ext || 'mp4'}`;
+  const src = B(`f/${c.token}.${c.ext || 'mp4'}`);
   $('pImg').hidden = !c.image; $('pVideo').hidden = c.image;
   if (c.image) $('pImg').src = src; else { $('pVideo').src = src; $('pVideo').play().catch(() => {}); }
   $('pDl').href = `${src}?dl=1`;
@@ -77,7 +79,7 @@ addEventListener('popstate', close);
 $('pMarks').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { $('pVideo').currentTime = Math.max(0, Number(b.dataset.s) - 3); $('pVideo').play().catch(() => {}); } });
 $('pFav').addEventListener('click', async () => {
   if (!cur) return;
-  try { const r = await (await fetch(`api/fav/${cur.token}`, { method: 'POST' })).json(); cur.fav = r.fav; paintFav(); render(); toast(r.fav ? '⭐ Ajouté aux favoris' : 'Retiré des favoris'); } catch { toast('PC injoignable'); }
+  try { const r = await (await fetch(B(`api/fav/${cur.token}`), { method: 'POST' })).json(); cur.fav = r.fav; paintFav(); render(); toast(r.fav ? '⭐ Ajouté aux favoris' : 'Retiré des favoris'); } catch { toast('PC injoignable'); }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && $('player').hidden) load(); });
-load();
+(window.CLIPS_READY ?? Promise.resolve()).then(load);
