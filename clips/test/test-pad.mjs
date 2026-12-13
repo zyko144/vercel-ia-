@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { touchpadDown, holdDetector } from '../src/padClip.js';
+const r = (len, id, at, v) => { const b = new Uint8Array(len); b[0] = id; b[at] = v; return b; };
+assert.equal(touchpadDown('ds4', r(64, 0x01, 7, 0x02)), true, 'DS4 USB');
+assert.equal(touchpadDown('ds4', r(78, 0x11, 9, 0x06)), true, 'DS4 Bluetooth');
+assert.equal(touchpadDown('ds4', r(64, 0x01, 7, 0x01)), false, 'bouton PS seul');
+assert.equal(touchpadDown('ds5', r(64, 0x01, 10, 0x02)), true, 'DualSense USB');
+assert.equal(touchpadDown('ds5', r(78, 0x31, 11, 0x02)), true, 'DualSense Bluetooth');
+assert.equal(touchpadDown('ds5', r(10, 0x01, 7, 0x02)), true, 'DualSense Bluetooth simple');
+assert.equal(touchpadDown('ds5', r(10, 0x05, 7, 0x02)), null, 'autre rapport ignoré');
+let fired = 0, timers = [];
+const fake = { setTimer: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; }, clearTimer: t => { timers = timers.filter(x => x !== t); } };
+const check = holdDetector(2000, () => fired++, fake);
+check(true); check(true); assert.equal(timers.length, 1); assert.equal(timers[0].ms, 2000);
+check(false); assert.equal(timers.length, 0, 'relâché avant 2 s : rien');
+check(true); timers[0].fn(); assert.equal(fired, 1, 'appui de 2 s : un clip');
+check(true); assert.equal(timers.length, 1, 'toujours appuyé : pas de second clip'); assert.equal(fired, 1);
+console.log('✅ Manette : pavé tactile DualShock 4 / DualSense (USB et Bluetooth), appui long de 2 s');

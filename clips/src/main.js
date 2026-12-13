@@ -17,6 +17,7 @@ import { artMatch, artTerm, clipName, compressArgs, enableStatsIni, encArgs, fin
 import { promisify } from 'node:util';
 import { localGameArt } from './gameArt.js';
 import { serveMedia } from './mediaFile.js';
+import { watchPads } from './padClip.js';
 import { startNativeCapture } from './nativeCapture.js';
 import { createCaptureRecovery } from './captureRecovery.js';
 import { readCaptureDisplays, matchCaptureDisplay } from './captureDisplay.js';
@@ -59,7 +60,7 @@ app.commandLine.appendSwitch('js-flags', '--max-old-space-size=256');
 protocol.registerSchemesAsPrivileged([{ scheme: 'clip', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 // ---------- Réglages (fichier JSON dans le dossier de l'appli) ----------
-const DEFAULTS = { replay: true, seconds: 30, height: 1080, fps: 60, quality: 'ultra', codec: 'h264', audio: true, hotClip: 'F8', hotShot: 'F9', hotMark: 'F7', hotRec: 'F10', hotReplay: 'CommandOrControl+F8', micClean: true, autoGoal: true, autoMore: true, autoPeaks: true, actions: {}, markers: [], autostart: true, favs: [], names: {},
+const DEFAULTS = { replay: true, seconds: 30, height: 1080, fps: 60, quality: 'ultra', codec: 'h264', audio: true, hotClip: 'F8', hotShot: 'F9', hotMark: 'F7', hotRec: 'F10', hotReplay: 'CommandOrControl+F8', micClean: true, padClip: true, autoGoal: true, autoMore: true, autoPeaks: true, actions: {}, markers: [], autostart: true, favs: [], names: {},
   source: 'screen', mic: false, micVol: 100, gameVol: 100, onlyGame: true, gamePriority: true, maxGB: 0, sound: true, theme: 'jaune', art2: {}, exes: {} };
 const SET_FILE = () => path.join(app.getPath('userData'), 'reglages.json');
 let st = { ...DEFAULTS };
@@ -700,6 +701,13 @@ async function toggleSession() {
 }
 ipcMain.handle('clips:session', () => toggleSession().catch(err => ({ ok: false, error: err.message })));
 
+// ---------- Manette PlayStation : rester appuyé 2 s sur le pavé tactile = garder un clip ----------
+let stopPads = null;
+function setPadClip() {
+  stopPads?.(); stopPads = null;
+  if (st.padClip !== false && process.platform === 'win32') stopPads = watchPads(() => { if (recState === 'on') void saveClip(); });
+}
+
 // ---------- Raccourcis ----------
 function updateTray() {
   tray?.setContextMenu(Menu.buildFromTemplate([
@@ -1095,6 +1103,7 @@ ipcMain.handle('settings:set', (_e, p) => {
   for (const k of ['audio', 'mic', 'onlyGame', 'gamePriority', 'sound']) if (k in p) { st[k] = Boolean(p[k]); if (k !== 'sound') restart = true; }
   if ('micId' in p && typeof p.micId === 'string' && p.micId.length < 300) { st.micId = p.micId; restart = true; }
   for (const k of ['autoGoal', 'autoMore', 'autoPeaks', 'micClean']) if (k in p) st[k] = Boolean(p[k]);
+  if ('padClip' in p) { st.padClip = Boolean(p.padClip); setPadClip(); }
   if ('mobile' in p) { st.mobile = Boolean(p.mobile); void setMobile(st.mobile).catch(() => {}); }
   if (p.mobileReset) { st.mobileKey = randomBytes(18).toString('base64url'); void registerPc(); }
   if ('micVol' in p) st.micVol = Math.max(0, Math.min(200, Math.round(Number(p.micVol) || 0)));
@@ -1184,7 +1193,7 @@ app.on('before-quit', (e) => {
   }
   app.quitting = true; fgProc?.kill();
 });
-app.on('will-quit', () => { tunnel?.kill(); captureRecovery.stop(); globalShortcut.unregisterAll(); });
+app.on('will-quit', () => { stopPads?.(); tunnel?.kill(); captureRecovery.stop(); globalShortcut.unregisterAll(); });
 app.whenReady().then(async () => {
   void prepareClipNotice().catch(() => {});
   try { st = { ...DEFAULTS, ...JSON.parse(await readFile(SET_FILE(), 'utf8')) }; } catch { /* premier lancement */ }
@@ -1192,6 +1201,7 @@ app.whenReady().then(async () => {
   if (!st.q10) { if (st.quality === 'high') st.quality = 'ultra'; st.q10 = true; saveSt(); }
   await cleanupStale();
   if (st.mobile) void setMobile(true).catch(() => {});
+  setPadClip();
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => cb((perm === 'media' && wc === recWin?.webContents) || (perm === 'media' && wc === win?.webContents && !details?.mediaTypes?.includes('video')) || (perm === 'fullscreen' && wc === win?.webContents) || (perm === 'clipboard-sanitized-write' && wc === win?.webContents)));
   // Capture pour l'enregistreur : la source choisie (écran ou fenêtre du jeu), avec le son du PC en « loopback »
   session.defaultSession.setDisplayMediaRequestHandler(async (req, cb) => {
