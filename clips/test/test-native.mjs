@@ -50,17 +50,22 @@ try {
 } finally { Date.now = realNow; }
 console.log('✅ Cadence : relevés fragmentés, FPS, répétitions et pertes mesurées');
 
-// 0.10 : Ultra (qualité constante), H.265, résolution native, 120 i/s.
-const ultraAmd = nativeCaptureArgs({...opts, enc:'h264_amf', quality:'ultra'});
-assert.equal(ultraAmd[ultraAmd.indexOf('-rc')+1], 'cqp', 'AMD Ultra en qualité constante');
-assert.equal(ultraAmd[ultraAmd.indexOf('-quality')+1], 'quality');
-assert.ok(!ultraAmd.includes('-b:v'), 'pas de débit cible qui écrase les scènes rapides');
-const ultraNv = nativeCaptureArgs({...opts, quality:'ultra'});
-assert.equal(ultraNv[ultraNv.indexOf('-cq')+1], '15'); assert.equal(ultraNv[ultraNv.indexOf('-b:v')+1], '0');
+// Ultra : débit plafonné (lecture sans saccade), GPU sans copie, H.265, natif, 120 i/s.
+const ultraAmd = nativeCaptureArgs({...opts, enc:'h264_amf', quality:'ultra', mode:'gpu'});
+assert.equal(ultraAmd[ultraAmd.indexOf('-rc')+1], 'vbr_peak');
+assert.equal(ultraAmd[ultraAmd.indexOf('-b:v')+1], '50M'); assert.equal(ultraAmd[ultraAmd.indexOf('-maxrate')+1], '76M', 'pic plafonné (plus de 116 Mb/s)');
+assert.ok(ultraAmd.includes('-high_motion_quality_boost_enable'));
+assert.ok(!ultraAmd.some(s => s.includes('hwdownload')), 'AMD : image gardée sur le GPU');
+assert.ok(!nativeCaptureArgs({...opts, enc:'h264_amf', quality:'ultra', mode:'gpu-basic'}).includes('-high_motion_quality_boost_enable'));
+assert.ok(nativeCaptureArgs({...opts, enc:'h264_amf', mode:'legacy'}).some(s => s.includes('hwdownload')), 'ancien pipeline en dernier recours');
+assert.ok(nativeCaptureArgs({...opts, enc:'h264_amf', mode:'gpu', width:2560, sourceHeight:1440}).some(s => s.includes('scale_d3d11=width=1920:height=1080:format=nv12')), 'redimensionnement sur le GPU');
+assert.ok(nativeCaptureArgs({...opts, enc:'h264_qsv', mode:'gpu'}).some(s => s.includes('hwmap=derive_device=qsv')));
+const ultraNv = nativeCaptureArgs({...opts, quality:'ultra', mode:'gpu'});
+assert.equal(ultraNv[ultraNv.indexOf('-cq')+1], '17'); assert.equal(ultraNv[ultraNv.indexOf('-b:v')+1], '0');
 const hevc = nativeCaptureArgs({...opts, enc:'hevc_amf', quality:'ultra'});
 assert.equal(hevc[hevc.indexOf('-profile:v')+1], 'main', 'profil HEVC valide');
 const native = nativeCaptureArgs({...opts, enc:'h264_amf', height:0, width:2560, sourceHeight:1440});
-assert.ok(!native.some(s => s.includes('scale=')), 'résolution native sans redimensionnement');
+assert.ok(!native.some(s => s.includes('scale')), 'résolution native sans redimensionnement');
 assert.ok(nativeCaptureArgs({...opts, fps:120}).some(s => s.includes('framerate=120')));
 assert.ok(!nativeCaptureArgs({...opts, enc:'h264_qsv', quality:'ultra'}).includes('-maxrate'), 'QSV en ICQ pur');
-console.log('✅ Native 0.10 : Ultra, H.265, natif, 120 i/s');
+console.log('✅ Native : GPU sans copie, Ultra plafonné, H.265, natif, 120 i/s');

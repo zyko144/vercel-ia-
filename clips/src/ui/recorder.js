@@ -39,8 +39,19 @@ window.rec.onStart(async (id, o = {}) => {
     const micConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000, channelCount: 1 };
     let mic = null;
     if (o.mic) {
-      const raw = await navigator.mediaDevices.getUserMedia({ audio: o.micId ? { ...micConstraints, deviceId: { exact: o.micId } } : micConstraints })
-        .catch(() => o.micId ? navigator.mediaDevices.getUserMedia({ audio: micConstraints }) : null).catch(() => null);
+      // Jamais un câble audio virtuel (Virtual Audio Cable, VB-Cable, Voicemeeter…) : il ne contient pas ta voix,
+      // et les versions d’essai y glissent une voix « trial » toutes les quelques secondes.
+      const VIRTUAL = /virtual|cable|vb-audio|voicemeeter|vaio|\bline \d|steam streaming|manycam|droidcam|ivcam|e2esoft|camo|obs-?/i;
+      const devices = ((await Promise.resolve(navigator.mediaDevices.enumerateDevices?.()).catch(() => [])) ?? []).filter(d => d.kind === 'audioinput' && d.deviceId);
+      const real = devices.filter(d => d.deviceId !== 'default' && d.deviceId !== 'communications' && !VIRTUAL.test(d.label));
+      const chosen = devices.find(d => d.deviceId === o.micId);
+      const byDefault = devices.find(d => d.deviceId === 'default');
+      const pick = chosen && !VIRTUAL.test(chosen.label) ? chosen
+        : real.find(d => byDefault && byDefault.groupId === d.groupId) ?? real.find(d => /micro|mic|maono|headset|casque|usb/i.test(d.label)) ?? real[0] ?? null;
+      const raw = await navigator.mediaDevices.getUserMedia({ audio: pick ? { ...micConstraints, deviceId: { exact: pick.deviceId } } : micConstraints })
+        .catch(() => navigator.mediaDevices.getUserMedia({ audio: micConstraints })).catch(() => null);
+      const used = raw?.getAudioTracks()[0]?.label ?? '';
+      if (raw && gen === generation) window.rec.state(`micdev:${used}${VIRTUAL.test(used) ? '|virtuel' : ''}${chosen && pick !== chosen ? '|remplace' : ''}`);
       if (raw) {
         own(raw);
         // Certains micros (USB, virtuels, logiciels de micro) envoient des horodatages qui sautent :

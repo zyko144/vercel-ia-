@@ -55,3 +55,19 @@ const detailedIndex=made.length;
 await start('screen:1',{quality:'high',height:1080,fps:60,audio:false});
 assert.equal(made[detailedIndex].opts.videoBitsPerSecond,40000000,'détails élevés également transmis au mode compatible');
 stop();
+{
+  // Câble virtuel choisi (Virtual Audio Cable d'essai) : remplacé par le vrai micro.
+  const src = await (await import('node:fs/promises')).readFile(new URL('../src/ui/recorder.js', import.meta.url), 'utf8');
+  const asked = [], states2 = [];
+  const tr = (kind, label = '') => ({ kind, label, contentHint: '', applyConstraints: async () => {}, stop() {}, addEventListener() {} });
+  const st = tracks => ({ getTracks: () => tracks, getVideoTracks: () => tracks.filter(t => t.kind === 'video'), getAudioTracks: () => tracks.filter(t => t.kind === 'audio'), addTrack() {} });
+  const devices = [{ kind: 'audioinput', deviceId: 'default', groupId: 'g1', label: 'Par défaut - Line 1 (Virtual Audio Cable)' }, { kind: 'audioinput', deviceId: 'vac', groupId: 'g1', label: 'Line 1 (Virtual Audio Cable)' }, { kind: 'audioinput', deviceId: 'maono', groupId: 'g2', label: 'Microphone (Maono PD200X)' }];
+  let startFn;
+  vm.runInNewContext(src, { MediaRecorder: class { static isTypeSupported() { return true; } constructor() { this.state = 'inactive'; } start() {} stop() {} }, MediaStream: class { constructor(t) { this.t = t; } getAudioTracks() { return this.t; } },
+    navigator: { mediaDevices: { getDisplayMedia: async () => st([tr('video'), tr('audio')]), enumerateDevices: async () => devices, getUserMedia: async c => { asked.push(c.audio?.deviceId?.exact); return st([tr('audio', 'Microphone (Maono PD200X)')]); } } },
+    window: { rec: { onStart: f => startFn = f, onStop() {}, state: s => states2.push(s), chunk() {} } } });
+  await startFn('screen:1', { audio: true, mic: true, micId: 'vac', nativeVideo: true });
+  assert.equal(asked.at(-1), 'maono', 'vrai micro choisi à la place du câble virtuel');
+  assert.ok(states2.some(s => s.startsWith('micdev:Microphone (Maono PD200X)|remplace')), 'Clips prévient du remplacement');
+  console.log('✅ Micro : câble audio virtuel évité, vrai micro utilisé');
+}

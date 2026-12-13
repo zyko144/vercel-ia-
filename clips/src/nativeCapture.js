@@ -3,7 +3,7 @@ import os from 'node:os';
 
 // Desktop Duplication Windows + encodeur matériel ; aucun encodeur CPU continu en secours.
 const HW = ['h264_nvenc', 'h264_amf', 'h264_qsv', 'hevc_nvenc', 'hevc_amf', 'hevc_qsv'];
-export function nativeCaptureArgs({ height = 1080, fps = 60, enc, width = 1920, sourceHeight = 1080, adapter = 0, output = 0, quality = 'ultra' }) {
+export function nativeCaptureArgs({ height = 1080, fps = 60, enc, width = 1920, sourceHeight = 1080, adapter = 0, output = 0, quality = 'ultra', mode = 'legacy' }) {
   if (!HW.includes(enc)) throw Error('Encodeur matériel indisponible');
   fps = [30, 60, 120].includes(fps) ? fps : 60;
   // 0 = résolution native de l’écran (aucun redimensionnement, le plus net).
@@ -13,30 +13,34 @@ export function nativeCaptureArgs({ height = 1080, fps = 60, enc, width = 1920, 
   if (!Number.isInteger(adapter) || adapter < 0 || !Number.isInteger(output) || output < 0) throw Error('Écran de capture invalide');
   const ultra = quality === 'ultra', high = quality !== 'standard', hevc = enc.startsWith('hevc'), vendor = enc.split('_')[1];
   const rate = Math.round((h > 1080 ? (high ? 64 : 40) : h > 720 ? (high ? 40 : 24) : (high ? 20 : 12)) * (fps === 30 ? .65 : fps === 120 ? 1.5 : 1));
-  // Le transfert BGRA -> NV12 est nécessaire pour AMD/Intel et le redimensionnement.
-  const direct = vendor === 'nvenc' && w === width && h === sourceHeight;
   const resize = w !== width || h !== sourceHeight;
-  const filters = `ddagrab=output_idx=${output}:framerate=${fps}:draw_mouse=1` + (direct ? '' : ',hwdownload,format=bgra' + (resize ? `,scale=${w}:${h}:flags=bicubic` : '') + ',format=nv12');
+  const grab = `ddagrab=output_idx=${output}:framerate=${fps}:draw_mouse=1`;
+  // « gpu » : l’image ne quitte jamais la carte graphique (FFmpeg 8 : l’encodeur AMD/NVIDIA lit directement
+  // la texture BGRA de l’écran, redimensionnement par le GPU). Plus de copie de 500 Mo/s par le processeur :
+  // moins de CPU, moins de mémoire et plus d’images sautées quand le jeu charge le PC.
+  const gpu = mode !== 'legacy';
+  const filters = gpu
+    ? grab + (resize ? `,scale_d3d11=width=${w}:height=${h}:format=nv12` : '') + (vendor === 'qsv' ? ',hwmap=derive_device=qsv,format=qsv' : '')
+    : grab + (vendor === 'nvenc' && !resize ? '' : ',hwdownload,format=bgra' + (resize ? `,scale=${w}:${h}:flags=bicubic` : '') + ',format=nv12');
   let encoder, bitrate;
   if (ultra) {
-    // Qualité constante type Medal : chaque image garde le même niveau de détail,
-    // même quand la caméra tourne vite (gazon de Rocket League, explosions…).
-    // Le débit monte seulement dans les scènes rapides, plafonné pour ne pas saturer le disque.
-    const cap = Math.round(rate * 2.5);
-    bitrate = vendor === 'qsv' ? [] : ['-maxrate', `${cap}M`, '-bufsize', `${cap*2}M`];
-    encoder = vendor === 'nvenc' ? ['-preset','p4','-tune','hq','-rc','vbr','-cq','15','-b:v','0','-spatial-aq','1','-aq-strength','8']
-      : vendor === 'amf' ? ['-quality', h > 1080 || fps > 60 ? 'balanced' : 'quality','-rc','cqp','-qp_i','16','-qp_p','18','-preanalysis','0']
-      : ['-preset','veryfast','-global_quality','18'];
+    // Ultra : beaucoup de débit pour les scènes rapides (gazon, boosts) mais plafonné,
+    // pour des fichiers qui se relisent sans saccade sur PC comme sur téléphone.
+    const target = Math.round(rate * 1.25), peak = Math.round(rate * 1.9);
+    bitrate = vendor === 'qsv' ? [] : vendor === 'nvenc' ? ['-b:v', '0', '-maxrate', `${peak}M`, '-bufsize', `${peak*2}M`] : ['-b:v', `${target}M`, '-maxrate', `${peak}M`, '-bufsize', `${peak*2}M`];
+    encoder = vendor === 'nvenc' ? ['-preset','p4','-tune','hq','-rc','vbr','-cq','17','-spatial-aq','1','-aq-strength','8']
+      : vendor === 'amf' ? ['-quality', h > 1080 || fps > 60 ? 'balanced' : 'quality','-rc','vbr_peak','-vbaq','1','-preanalysis','0', ...(mode === 'gpu' ? ['-high_motion_quality_boost_enable','1'] : [])]
+      : ['-preset','veryfast','-global_quality','20'];
   } else {
     bitrate = ['-b:v',`${rate}M`,'-maxrate',`${rate*2}M`,'-bufsize',`${rate*2}M`];
-    // Conserver le preset rapide : les détails supplémentaires viennent du débit et de
-    // la répartition adaptative des bits, sans activer une préanalyse GPU coûteuse.
     encoder = vendor === 'nvenc' ? ['-preset','p3','-tune','hq','-rc','vbr','-cq',high ? '16' : '18'] : vendor === 'amf' ? ['-quality','balanced','-rc','vbr_peak','-vbaq',high ? '1' : '0','-preanalysis','0'] : ['-preset','veryfast'];
   }
   // Sur un pipe non seekable FFmpeg limite sinon les clusters à 32 Ko :
   // à 24 Mb/s cela produit près d'un fichier par image et sature les écritures du replay.
   return ['-hide_banner','-loglevel','warning','-stats_period','1','-progress','pipe:2','-nostats','-init_hw_device',`d3d11va=desktop:${adapter}`,'-filter_hw_device','desktop','-f','lavfi','-i',filters,'-an','-c:v',enc,...encoder,'-profile:v',hevc ? 'main' : 'high',...bitrate,'-g',String(fps),'-bf','0','-fps_mode','cfr','-f','matroska','-cluster_time_limit','1000','-cluster_size_limit','16777216','-flush_packets','1','pipe:1'];
 }
+/** Pipelines essayés dans l’ordre : tout sur GPU (+ options récentes), tout sur GPU simple, puis l’ancien. */
+export const CAPTURE_MODES = ['gpu', 'gpu-basic', 'legacy'];
 export function startNativeCapture(bin, options, onChunk, onFailure, spawnImpl = spawn) {
   const child = spawnImpl(bin, nativeCaptureArgs(options), { windowsHide: true, stdio: ['ignore','pipe','pipe'] });
   // Comme OBS : la capture passe juste avant les tâches de fond, pour ne pas sauter d’images quand le jeu charge le PC.
