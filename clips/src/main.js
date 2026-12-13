@@ -3,7 +3,10 @@
 // un enregistreur caché qui ne tourne que pendant les parties (option) et passe après le jeu (priorité basse).
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, protocol, safeStorage, screen, session, shell, Tray } from 'electron';
 import { spawn, execFile } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import http from 'node:http';
+import { Readable } from 'node:stream';
+import QRCode from 'qrcode';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -557,11 +560,66 @@ function onRl(m) {
     rlAction(mine ? 'but' : assist ? 'passe décisive' : 'but', st.autoGoal && (mine || (assist && st.autoMore)));
     return;
   }
-  if (event === 'StatfeedEvent' && rlMe && data.MainTarget?.Name === rlMe) {
-    const kind = { EpicSave: 'arrêt décisif', Save: 'arrêt', Demolish: 'démolition', AerialGoal: 'but aérien', HatTrick: 'triplé' }[data.EventName];
-    if (kind && kind !== 'arrêt') rlAction(kind, st.autoMore && ['arrêt décisif', 'démolition'].includes(kind));
-  }
+  // Seulement les actions importantes : pas de démolitions ni de simples arrêts.
+  if (event === 'StatfeedEvent' && rlMe && data.MainTarget?.Name === rlMe && data.EventName === 'EpicSave') rlAction('arrêt décisif', st.autoMore);
 }
+
+// ---------- Mobile : tes clips sur le téléphone (même Wi-Fi), lien secret + QR code ----------
+let mobileSrv = null;
+const lanIp = () => {
+  const all = Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal && !/^169\.254\./.test(i.address));
+  return (all.find(i => /^192\.168\./.test(i.address)) ?? all.find(i => /^(10|172)\./.test(i.address)) ?? all[0])?.address ?? null;
+};
+const mobileUrl = () => (mobileSrv && lanIp() ? `http://${lanIp()}:${mobileSrv.address().port}/m/${st.mobileKey}/` : null);
+async function setMobile(on) {
+  if (!on) { const s = mobileSrv; mobileSrv = null; s?.close(); return; }
+  if (mobileSrv) return;
+  if (!st.mobileKey) { st.mobileKey = randomBytes(18).toString('base64url'); saveSt(); }
+  const srv = http.createServer((req, res) => { mobileReq(req, res).catch(() => { if (!res.headersSent) res.writeHead(500); res.end(); }); });
+  const listen = port => new Promise((ok, ko) => { srv.once('error', ko); srv.listen(port, '0.0.0.0', () => { srv.off('error', ko); ok(); }); });
+  await listen(st.mobilePort || 47321).catch(() => listen(0));
+  st.mobilePort = srv.address().port; saveSt(); mobileSrv = srv;
+}
+const MOBILE_FILES = { 'mobile.js': 'text/javascript; charset=utf-8', 'mobile.css': 'text/css; charset=utf-8', 'icon.png': 'image/png' };
+async function mobileReq(req, res) {
+  const u = new URL(req.url, 'http://x'), prefix = `/m/${st.mobileKey}/`;
+  const send = (code, type, body = '') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }); res.end(body); };
+  if (!st.mobileKey || !u.pathname.startsWith(prefix)) return send(404, 'text/plain');
+  const rest = decodeURIComponent(u.pathname.slice(prefix.length));
+  if (rest === '') return send(200, 'text/html; charset=utf-8', await readFile(path.join(here, 'ui', 'mobile.html')));
+  if (MOBILE_FILES[rest]) return send(200, MOBILE_FILES[rest], await readFile(path.join(here, 'ui', rest)));
+  if (rest === 'api/list') {
+    const clips = (await clipList()).filter(c => !c.pending).map(({ token, game, name, at, size, image, fav, marks, url }) => ({ token, game, name, at, size, image, fav, marks, ext: path.extname(url).slice(1) }));
+    const art = Object.fromEntries([...new Set(clips.map(c => c.game))].map(g => [g, st.art2?.[g]?.img ?? null]));
+    return send(200, 'application/json', JSON.stringify({ clips, art, theme: st.theme }));
+  }
+  let m = /^api\/fav\/([a-f0-9]+)$/.exec(rest);
+  if (m && req.method === 'POST') {
+    const f = fileOf(m[1]); if (!f) return send(404, 'application/json', '{}');
+    st.favs = st.favs.includes(f) ? st.favs.filter(x => x !== f) : [...st.favs, f]; saveSt(); changed();
+    return send(200, 'application/json', JSON.stringify({ fav: st.favs.includes(f) }));
+  }
+  m = /^t\/([a-f0-9]+)\.jpg$/.exec(rest);
+  if (m) { const f = fileOf(m[1]); const jpg = f && !/\.png$/i.test(f) ? await thumbOf(f) : null; return jpg ? send(200, 'image/jpeg', await readFile(jpg)) : send(404, 'text/plain'); }
+  m = /^f\/([a-f0-9]+)\.(mp4|webm|png)$/.exec(rest);
+  if (m) {
+    const f = fileOf(m[1]); if (!f) return send(404, 'text/plain');
+    // Fichier d’origine, sans recompression : même qualité que sur le PC.
+    const r = await serveMedia(f, req.headers.range, req.method), headers = Object.fromEntries(r.headers);
+    if (u.searchParams.has('dl')) headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(f))}`;
+    res.writeHead(r.status, headers);
+    if (!r.body) return res.end();
+    const body = Readable.fromWeb(r.body).on('error', () => res.destroy());
+    res.on('close', () => body.destroy());
+    body.pipe(res);
+    return;
+  }
+  send(404, 'text/plain');
+}
+ipcMain.handle('mobile:get', async () => {
+  const url = mobileUrl();
+  return { on: Boolean(st.mobile), url, qr: url ? await QRCode.toDataURL(url, { margin: 1, width: 220, color: { dark: '#000000', light: '#ffffff' } }) : null, noLan: Boolean(st.mobile && !lanIp()) };
+});
 
 // ---------- Enregistrement de session (comme le mode « Record » de Medal) ----------
 async function toggleSession() {
@@ -615,13 +673,14 @@ async function listFiles() {
   }
   return out;
 }
-ipcMain.handle('clips:list', async () => [...pendingClips.values(), ...(await listFiles()).map(({ file, dir, f, s }) => {
+const clipList = async () => [...pendingClips.values(), ...(await listFiles()).map(({ file, dir, f, s }) => {
   const t = tokenOf(file);
   // Marqueurs (touche F7 en jeu : kill, victoire…) tombés dans ce clip : secondes avant la fin du clip
   const marks = (st.markers ?? []).filter((m) => m <= s.mtimeMs && m >= s.mtimeMs - ((st.seconds ?? 30) + 3) * 1000).map((m) => Math.round((s.mtimeMs - m) / 100) / 10);
   for (const x of st.actions?.[file] ?? []) if (marks.every(y => Math.abs(y - x) > 2)) marks.push(x);
   return { marks, token: t, game: dir, name: st.names[file] ?? f.replace(/\.(mp4|webm|png)$/i, ''), file: f, at: s.mtimeMs, size: s.size, image: /\.png$/i.test(f), fav: st.favs.includes(file), url: `clip://f/${t}${path.extname(f)}`, thumb: /\.png$/i.test(f) ? null : `clip://t/${t}.jpg?v=${Math.round(s.mtimeMs)}` };
-})].sort((a, b) => b.at - a.at));
+})].sort((a, b) => b.at - a.at);
+ipcMain.handle('clips:list', clipList);
 // Espace maximum : les plus vieux clips (hors favoris) partent à la corbeille
 async function prune() {
   if (!st.maxGB) return;
@@ -974,6 +1033,8 @@ ipcMain.handle('settings:set', (_e, p) => {
   for (const k of ['audio', 'mic', 'onlyGame', 'gamePriority', 'sound']) if (k in p) { st[k] = Boolean(p[k]); if (k !== 'sound') restart = true; }
   if ('micId' in p && typeof p.micId === 'string' && p.micId.length < 300) { st.micId = p.micId; restart = true; }
   for (const k of ['autoGoal', 'autoMore', 'autoPeaks']) if (k in p) st[k] = Boolean(p[k]);
+  if ('mobile' in p) { st.mobile = Boolean(p.mobile); void setMobile(st.mobile).catch(() => {}); }
+  if (p.mobileReset) { st.mobileKey = randomBytes(18).toString('base64url'); }
   if ('micVol' in p) st.micVol = Math.max(0, Math.min(200, Math.round(Number(p.micVol) || 0)));
   if ('gameVol' in p) st.gameVol = Math.max(0, Math.min(200, Math.round(Number(p.gameVol) || 0)));
   if ('autostart' in p) { st.autostart = Boolean(p.autostart); if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: st.autostart, args: ['--demarrage'] }); }
@@ -1068,6 +1129,7 @@ app.whenReady().then(async () => {
   // 0.10 : passage unique au mode Ultra (qualité constante type Medal).
   if (!st.q10) { if (st.quality === 'high') st.quality = 'ultra'; st.q10 = true; saveSt(); }
   await cleanupStale();
+  if (st.mobile) void setMobile(true).catch(() => {});
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => cb((perm === 'media' && wc === recWin?.webContents) || (perm === 'media' && wc === win?.webContents && !details?.mediaTypes?.includes('video')) || (perm === 'fullscreen' && wc === win?.webContents) || (perm === 'clipboard-sanitized-write' && wc === win?.webContents)));
   // Capture pour l'enregistreur : la source choisie (écran ou fenêtre du jeu), avec le son du PC en « loopback »
   session.defaultSession.setDisplayMediaRequestHandler(async (req, cb) => {

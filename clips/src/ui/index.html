@@ -26,7 +26,7 @@
   <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="search" type="search" placeholder="Rechercher un clip, un jeu…" autocomplete="off"></label>
   <span class="pill" id="replayPill" title="État du replay"><b></b><span></span></span>
   <button type="button" class="updpill" id="updPill" hidden></button>
-  <button type="button" class="btn ghost sm" id="recBtn">⏺ Enregistrer</button><button type="button" class="btn play sm" id="saveNow">🎬 Garder un clip</button>
+  <button type="button" class="btn ghost sm" id="mobileBtn" title="Voir mes clips sur mon téléphone">📱 Mobile</button><button type="button" class="btn ghost sm" id="recBtn">⏺ Enregistrer</button><button type="button" class="btn play sm" id="saveNow">🎬 Garder un clip</button>
   <div class="winbtns"><button data-win="min" title="Réduire">—</button><button data-win="max" title="Agrandir">▢</button><button data-win="close" class="x" title="Fermer (reste près de l’horloge)">✕</button></div>
 </header>
 
@@ -73,7 +73,7 @@
         <div class="pane glass" data-p="auto">
           <h3>🤖 Clips auto <small>(les actions sont détectées toutes seules)</small></h3>
           <label class="toggle"><input type="checkbox" id="sAutoGoal"><span></span>⚽ Rocket League : garder un clip à chacun de mes buts</label>
-          <label class="toggle"><input type="checkbox" id="sAutoMore"><span></span>Aussi mes arrêts décisifs, démolitions et passes décisives</label>
+          <label class="toggle"><input type="checkbox" id="sAutoMore"><span></span>Aussi mes passes décisives et arrêts décisifs (jamais les démolitions)</label>
           <div class="row"><span id="rlStatus" class="fine">Détection Rocket League : lance une partie pour vérifier.</span><button type="button" class="btn sm" id="rlEnable">Activer dans Rocket League</button></div>
           <p class="fine">Utilise l’API officielle de Rocket League (« Stats API ») : rien n’est injecté dans le jeu, aucun risque de ban. Après l’activation, redémarre Rocket League une fois.</p>
           <label class="toggle"><input type="checkbox" id="sAutoPeaks"><span></span>🔥 Marquer les moments forts dans chaque clip (tous les jeux, repérés au son)</label>

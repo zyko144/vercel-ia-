@@ -10,7 +10,7 @@ const DEMO = {
   list: async () => [['Rocket League', 3], ['FiveM', 2], ['Fortnite', 1]].flatMap(([g, n], i) => Array.from({ length: n }, (_, k) => ({ marks: k === 1 ? [4, 12] : [], token: `${i}${k}`, game: g, name: i === 0 && k === 0 ? 'Rocket League 2026-12-13 23-41-07 (but)' : `${g} ${k + 1}`, at: Date.now() - (i * 3 + k) * 3_600_000, size: 42e6, image: false, fav: k === 0, url: '' }))),
   art: async () => ({ 'Rocket League': { img: STEAM(252950, 'header.jpg'), logo: STEAM(252950, 'logo.png'), hero: STEAM(252950, 'library_hero.jpg') }, FiveM: { img: STEAM(271590, 'header.jpg'), logo: STEAM(271590, 'logo.png'), hero: STEAM(271590, 'library_hero.jpg') }, Fortnite: {} }),
   settings: async () => ({ rl: { state: 'on', me: 'Ath', ini: 'active' }, hotMark: 'F7', hotRec: 'F10', quality: 'ultra', codec: 'h264', session: null, replay: true, rec: 'on', inGame: 'Rocket League', seconds: 30, height: 1080, fps: 60, audio: true, sound: true, source: 'screen', onlyGame: true, gamePriority: true, maxGB: 0, theme: 'jaune', hotClip: 'F8', hotShot: 'F9', autostart: true, dir: 'C:\\Users\\toi\\Videos\\History Clips', version: 'démo' }),
-  account: async () => ({ compte: { pseudo: 'Alex' } }), setSettings: async () => ({ ok: true }), updGet: async () => ({ state: 'idle' }),
+  account: async () => ({ compte: { pseudo: 'Alex' } }), mobile: async () => ({ on: true, url: 'http://192.168.1.24:47321/m/k3y-secr3t/', qr: 'icon.png' }), setSettings: async () => ({ ok: true }), updGet: async () => ({ state: 'idle' }),
 };
 const api = new Proxy(window.hc ?? DEMO, { get: (t, k) => t[k] ?? (typeof k === 'string' && k.startsWith('on') ? () => {} : async () => null) });
 const toast = (m) => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3200); };
@@ -36,7 +36,7 @@ const gbg = g => `background:${gameBackground(g) ? `linear-gradient(#0006,#0006)
 function card(c) {
   if (c.pending) return `<button class="card glass pending" disabled aria-busy="true"><div class="thumb"><span class="pending-label">🎬 ${esc(c.stage)}</span><span class="tag">${gico(c.game)}${esc(c.game)}</span></div><div class="info"><b>Clip pris · préparation en cours</b><small>Disponible à la fin de la sauvegarde</small></div></button>`;
   const poster = !c.url && art[c.game]?.img ? ` style="background-image:url('${esc(art[c.game].img)}')"` : '';
-  return `<button class="card glass" data-t="${esc(c.token)}"><div class="thumb"${poster}>${c.image ? `<img src="${esc(c.url)}" alt="" loading="lazy" decoding="async">` : c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy" decoding="async">` : ''}<span class="tag">${gico(c.game)}${esc(c.game)}</span>${c.fav ? '<span class="star">⭐</span>' : ''}${c.image ? '<span class="dur">📸</span>' : ''}${(() => { const k = /\((but|but aérien|passe décisive|arrêt décisif|démolition|triplé|session)\)/i.exec(c.name)?.[1]; return k ? `<span class="auto">${{ session: '⏺' }[k.toLowerCase()] ?? (/but|triplé/i.test(k) ? '⚽' : '🔥')} ${esc(k)}</span>` : c.marks?.length ? `<span class="auto">🔥 ${c.marks.length}</span>` : ''; })()}</div>
+  return `<button class="card glass" data-t="${esc(c.token)}"><div class="thumb"${poster}>${c.image ? `<img src="${esc(c.url)}" alt="" loading="lazy" decoding="async">` : c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy" decoding="async">` : ''}<span class="tag">${gico(c.game)}${esc(c.game)}</span>${c.fav ? '<span class="star">⭐</span>' : ''}${c.image ? '<span class="dur">📸</span>' : ''}${(() => { const k = /\((but|passe décisive|arrêt décisif|session)\)/i.exec(c.name)?.[1]; return k ? `<span class="auto">${{ session: '⏺' }[k.toLowerCase()] ?? (/but|triplé/i.test(k) ? '⚽' : '🔥')} ${esc(k)}</span>` : c.marks?.length ? `<span class="auto">🔥 ${c.marks.length}</span>` : ''; })()}</div>
     <div class="info"><b>${esc(c.name)}</b><small>${when(c.at)} · ${size(c.size)}</small></div></button>`;
 }
 const emptyMsg = (t = 'Aucun clip ici pour l’instant') => `<div class="empty"><b>${t}</b>En jeu, appuie sur ${keyText(settings.hotClip ?? 'F8')} pour garder les ${settings.seconds ?? 30} dernières secondes.</div>`;
@@ -426,6 +426,20 @@ addEventListener('blur', (e) => { if (e.target === window) menu.hidden = true; }
 addEventListener('keydown', (e) => { if (e.key === 'Escape') menu.hidden = true; });
 
 // Petite fenêtre : ok() pour « Valider », pick(valeur) pour les boutons data-to
+// ---------- Mobile : QR code à scanner, galerie sur le téléphone ----------
+async function showMobile() {
+  const m = await api.mobile() ?? { on: false };
+  const body = !m.on
+    ? `<p class="fine">Regarde tes clips sur ton téléphone, en qualité d’origine, avec les mêmes catégories que sur le PC. Le téléphone doit être sur le <b>même Wi-Fi</b> que le PC.</p><div class="choice"><button type="button" class="btn play" data-to="on">📱 Activer l’accès mobile<small>Windows peut demander d’autoriser History Clips : accepte pour les réseaux privés</small></button></div>`
+    : m.url
+      ? `<div class="mobileqr"><img src="${m.qr}" alt="QR code"><div><p><b>Scanne avec l’appareil photo de ton téléphone</b></p><p class="fine">Ou tape cette adresse dans le navigateur :</p><code>${esc(m.url)}</code><p class="fine">Astuce : « Ajouter à l’écran d’accueil » pour l’ouvrir comme une appli. Le lien est secret : ne le partage pas.</p></div></div><div class="choice"><button type="button" class="btn ghost" data-to="reset">🔑 Changer le lien secret</button><button type="button" class="btn ghost danger" data-to="off">Désactiver</button></div>`
+      : '<p class="fine">Aucun réseau Wi-Fi ou Ethernet trouvé sur ce PC.</p><div class="choice"><button type="button" class="btn ghost" data-to="off">Désactiver</button></div>';
+  ask('📱 Tes clips sur mobile', body, null, async v => {
+    await setP(v === 'on' ? { mobile: true } : v === 'off' ? { mobile: false } : { mobileReset: true }, v === 'on' ? '📱 Accès mobile activé' : v === 'off' ? 'Accès mobile coupé' : '🔑 Nouveau lien créé : rescanne le QR code');
+    if (v !== 'off') setTimeout(showMobile, 300);
+  });
+}
+$('mobileBtn').addEventListener('click', showMobile);
 function ask(title, html, ok, pick) {
   $('modalBox').innerHTML = `<div class="vhead"><h2>${title}</h2><button type="button" class="x" data-close>✕</button></div>${html}${ok ? '<div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn play" id="mOk">Valider</button></div>' : ''}`;
   $('modal').showModal();
@@ -535,7 +549,7 @@ async function fillMics(cur) {
   $('sMicDev').innerHTML = '<option value="">Micro par défaut de Windows</option>' + list.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `Micro ${i + 1}`)}</option>`).join('');
   $('sMicDev').value = list.some(d => d.deviceId === cur) ? cur : '';
 }
-for (const [id, k, on, off] of [['sAutoGoal', 'autoGoal', '⚽ Clip auto de tes buts activé', 'Clip auto des buts coupé'], ['sAutoMore', 'autoMore', '✅ Arrêts, démolitions et passes aussi', 'Seulement les buts'], ['sAutoPeaks', 'autoPeaks', '🔥 Moments forts marqués', 'Moments forts non marqués']]) $(id).addEventListener('change', e => setP({ [k]: e.target.checked }, e.target.checked ? on : off));
+for (const [id, k, on, off] of [['sAutoGoal', 'autoGoal', '⚽ Clip auto de tes buts activé', 'Clip auto des buts coupé'], ['sAutoMore', 'autoMore', '✅ Passes et arrêts décisifs aussi', 'Seulement les buts'], ['sAutoPeaks', 'autoPeaks', '🔥 Moments forts marqués', 'Moments forts non marqués']]) $(id).addEventListener('change', e => setP({ [k]: e.target.checked }, e.target.checked ? on : off));
 $('rlEnable').addEventListener('click', async () => {
   const r = await api.rlEnable();
   toast(r?.ok ? (r.already ? '✅ Déjà activé' : '✅ Activé : redémarre Rocket League une fois') : r?.error ?? 'Activation impossible'); paintSettings();

@@ -358,3 +358,6 @@ body { background: #0b0a0c; }
 .vbar { gap: 22px; align-items: flex-end; }
 .vgroup { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .vgroup small { width: 100%; color: #8d8794; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.mobileqr { display: flex; gap: 18px; align-items: center; margin: 6px 0 12px; }
+.mobileqr img { width: 190px; height: 190px; border-radius: 12px; background: #fff; padding: 6px; flex: none; }
+.mobileqr p { margin: 0 0 6px; } .mobileqr code { display: block; padding: 8px 10px; border-radius: 8px; background: #1b1a1f; font-size: 12px; word-break: break-all; margin-bottom: 8px; user-select: text; }
