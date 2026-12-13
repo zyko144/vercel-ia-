@@ -39,7 +39,7 @@
     <div class="list-head"><h1>Paramètres</h1></div>
     <div class="setwrap">
       <nav class="setnav" id="setnav">
-        <button data-p="rec" class="on">🎬 Enregistrement</button><button data-p="perf">⚡ Performance</button><button data-p="keys">⌨ Raccourcis</button>
+        <button data-p="rec" class="on">🎬 Enregistrement</button><button data-p="perf">⚡ Performance</button><button data-p="auto">🤖 Clips auto</button><button data-p="keys">⌨ Raccourcis</button>
         <button data-p="disk">📁 Stockage</button><button data-p="look">🎨 Apparence</button><button data-p="acct">👤 Compte</button><button data-p="about">⬆ Mises à jour</button>
       </nav>
       <div class="setpanes">
@@ -69,6 +69,15 @@
           <label class="toggle"><input type="checkbox" id="sPriority"><span></span>Priorité au jeu pendant les exports et le montage</label>
           <div class="row"><span>Réglage rapide</span><div class="seg" id="sPreset"><button data-val="perf">🚀 Max FPS (720p 30)</button><button data-val="eq">⚖ Équilibré (1080p 60)</button><button data-val="qual">💎 Qualité max (native 60, Ultra)</button></div></div>
           <p class="fine">L’encodage utilise la carte graphique quand elle le permet. Le mode « Max FPS » coûte le moins en jeu.</p>
+        </div>
+        <div class="pane glass" data-p="auto">
+          <h3>🤖 Clips auto <small>(les actions sont détectées toutes seules)</small></h3>
+          <label class="toggle"><input type="checkbox" id="sAutoGoal"><span></span>⚽ Rocket League : garder un clip à chacun de mes buts</label>
+          <label class="toggle"><input type="checkbox" id="sAutoMore"><span></span>Aussi mes arrêts décisifs, démolitions et passes décisives</label>
+          <div class="row"><span id="rlStatus" class="fine">Détection Rocket League : lance une partie pour vérifier.</span><button type="button" class="btn sm" id="rlEnable">Activer dans Rocket League</button></div>
+          <p class="fine">Utilise l’API officielle de Rocket League (« Stats API ») : rien n’est injecté dans le jeu, aucun risque de ban. Après l’activation, redémarre Rocket League une fois.</p>
+          <label class="toggle"><input type="checkbox" id="sAutoPeaks"><span></span>🔥 Marquer les moments forts dans chaque clip (tous les jeux, repérés au son)</label>
+          <p class="fine">Les moments forts et les actions apparaissent en rouge sur la frise du lecteur : un clic t’y amène.</p>
         </div>
         <div class="pane glass" data-p="keys">
           <h3>⌨ Raccourcis <small>(clique puis appuie sur la touche ou la combinaison voulue)</small></h3>
@@ -128,11 +137,11 @@
 </section>
 
 <dialog id="viewer" class="viewer">
-  <div class="vhead"><h2 id="vTitle"></h2><button type="button" class="x" data-close>✕</button></div>
+  <div class="vhead"><h2 id="vTitle"></h2><div class="vtools"><button type="button" class="ib" id="vFav" title="Favori">☆</button><button type="button" class="ib" id="vRename" title="Renommer">✏</button><button type="button" class="ib" id="vFolder" title="Ouvrir le dossier">📁</button><button type="button" class="ib danger" id="vDelete" title="Supprimer">🗑</button><button type="button" class="ib x" data-close title="Fermer">✕</button></div></div>
   <p id="vStatus" class="fine" role="status" hidden></p>
   <video id="vVideo" controls></video><img id="vImg" alt="" hidden>
   <div class="trim glass" id="trim">
-    <div class="trimhead"><b>✂ Découper</b><span class="hint">Glisse les poignées jaunes · <kbd>I</kbd> début ici · <kbd>O</kbd> fin ici · <kbd>Espace</kbd> lecture</span><span class="tsel" id="tSel"></span></div>
+    <div class="trimhead"><b>✂ Découper</b><span class="tsel" id="tSel"></span><span class="hint"><kbd>I</kbd> début · <kbd>O</kbd> fin · <kbd>Espace</kbd> lecture</span></div>
     <div class="tl" id="tl">
       <div class="strip" id="strip"></div>
       <div class="shade l" id="shadeL"></div><div class="shade r" id="shadeR"></div>
@@ -140,27 +149,25 @@
       <div class="ph" id="tlPh"></div>
     </div>
     <div class="trimbar">
-      <span class="tc" id="oStart">0,0 s</span>
-      <button type="button" class="btn sm" id="setA">⏮ Début ici</button>
+      <button type="button" class="btn sm" id="setA" title="Début à la position actuelle (I)">⇤ <span class="tc" id="oStart">0,0 s</span></button>
       <button type="button" class="btn sm" id="playSel">▶ Lire la sélection</button>
-      <button type="button" class="btn sm" id="setB">Fin ici ⏭</button>
-      <span class="tc" id="oEnd">0,0 s</span>
-      <button type="button" class="btn sm ghost" id="resetSel">↺ Tout</button>
-      <button type="button" class="btn play" id="doTrim">✂ Découper…</button>
+      <button type="button" class="btn sm" id="setB" title="Fin à la position actuelle (O)"><span class="tc" id="oEnd">0,0 s</span> ⇥</button>
+      <button type="button" class="btn sm ghost" id="resetSel" title="Tout sélectionner">↺</button>
+      <button type="button" class="btn play" id="doTrim">✂ Couper</button>
     </div>
   </div>
   <div class="vbar">
-    <button type="button" class="btn play" id="vDiscord">📤 Discord</button>
-    <button type="button" class="btn" id="vExport">⬇ Exporter en MP4</button>
-    <button type="button" class="btn" id="vVertical">📱 Vertical</button>
-    <button type="button" class="btn" id="vGif">🎞 GIF</button>
-    <button type="button" class="btn" id="vCompress">🗜 10 Mo Discord</button>
-    <button type="button" class="btn" id="vLink">🔗 Lien</button>
-    <button type="button" class="btn" id="vCopy" hidden>📋 Copier l’image</button>
-    <button type="button" class="btn ghost" id="vFav">⭐ Favori</button>
-    <button type="button" class="btn ghost" id="vRename">✏ Renommer</button>
-    <button type="button" class="btn ghost" id="vFolder">📁 Dossier</button>
-    <button type="button" class="btn ghost danger" id="vDelete">🗑 Supprimer</button>
+    <div class="vgroup"><small>Partager</small>
+      <button type="button" class="btn play" id="vDiscord">📤 Discord</button>
+      <button type="button" class="btn" id="vLink">🔗 Lien</button>
+      <button type="button" class="btn" id="vCopy" hidden>📋 Copier</button>
+    </div>
+    <div class="vgroup"><small>Créer</small>
+      <button type="button" class="btn" id="vVertical">📱 TikTok / Shorts</button>
+      <button type="button" class="btn" id="vGif">🎞 GIF</button>
+      <button type="button" class="btn" id="vCompress">🗜 Léger (10 Mo)</button>
+      <button type="button" class="btn" id="vExport">⬇ Enregistrer sous</button>
+    </div>
   </div>
 </dialog>
 

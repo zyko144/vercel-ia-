@@ -2,7 +2,7 @@
   "name": "history-clips",
   "productName": "History Clips",
   "version": "0.10.0",
-  "releaseNotes": "Son : le micro est maintenant enregistré en continu (avant, certains micros ne gardaient qu’1 s sur 6, avec des bouts de voix bizarres). Choix du micro et test du micro dans Paramètres. Qualité Ultra type Medal (beaucoup plus net en mouvement rapide), option H.265, résolution native et 120 i/s. Nouveau : enregistrement de session (F10), export GIF, version Discord sous 10 Mo. Appli plus légère : plus d’animations, de flous, ni de liens Launcher, Discord et Support. Nettoyage automatique des fichiers temporaires après un plantage.",
+  "releaseNotes": "Clips auto : Rocket League garde tout seul un clip à chacun de tes buts (API officielle du jeu, sans risque), plus tes arrêts décisifs, démolitions et passes. Moments forts repérés au son dans chaque clip, sur la frise du lecteur. Micro enregistré en continu, choix et test du micro. Nouveau look plus sobre avec un néon sur le menu actif, lecteur rangé et barre de découpe plus grande. Qualité Ultra type Medal, H.265, natif, 120 i/s. Session (F10), GIF, version Discord 10 Mo.",
   "description": "Garde tes meilleurs moments de jeu : replay en fond, découpe, galerie par jeu et partage sur Discord",
   "main": "src/main.js",
   "type": "module",

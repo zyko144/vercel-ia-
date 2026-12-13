@@ -7,9 +7,9 @@ const sec = (s) => `${Number(s).toFixed(1).replace('.', ',')} s`;
 const STEAM = (id, f) => `https://cdn.akamai.steamstatic.com/steam/apps/${id}/${f}`;
 // Aperçu dans un navigateur (sans l'appli) : quelques clips d'exemple
 const DEMO = {
-  list: async () => [['Rocket League', 3], ['FiveM', 2], ['Fortnite', 1]].flatMap(([g, n], i) => Array.from({ length: n }, (_, k) => ({ token: `${i}${k}`, game: g, name: `${g} ${k + 1}`, at: Date.now() - (i * 3 + k) * 3_600_000, size: 42e6, image: false, fav: k === 0, url: '' }))),
+  list: async () => [['Rocket League', 3], ['FiveM', 2], ['Fortnite', 1]].flatMap(([g, n], i) => Array.from({ length: n }, (_, k) => ({ marks: k === 1 ? [4, 12] : [], token: `${i}${k}`, game: g, name: i === 0 && k === 0 ? 'Rocket League 2026-12-13 23-41-07 (but)' : `${g} ${k + 1}`, at: Date.now() - (i * 3 + k) * 3_600_000, size: 42e6, image: false, fav: k === 0, url: '' }))),
   art: async () => ({ 'Rocket League': { img: STEAM(252950, 'header.jpg'), logo: STEAM(252950, 'logo.png'), hero: STEAM(252950, 'library_hero.jpg') }, FiveM: { img: STEAM(271590, 'header.jpg'), logo: STEAM(271590, 'logo.png'), hero: STEAM(271590, 'library_hero.jpg') }, Fortnite: {} }),
-  settings: async () => ({ hotMark: 'F7', hotRec: 'F10', quality: 'ultra', codec: 'h264', session: null, replay: true, rec: 'on', inGame: 'Rocket League', seconds: 30, height: 1080, fps: 60, audio: true, sound: true, source: 'screen', onlyGame: true, gamePriority: true, maxGB: 0, theme: 'jaune', hotClip: 'F8', hotShot: 'F9', autostart: true, dir: 'C:\\Users\\toi\\Videos\\History Clips', version: 'démo' }),
+  settings: async () => ({ rl: { state: 'on', me: 'Ath', ini: 'active' }, hotMark: 'F7', hotRec: 'F10', quality: 'ultra', codec: 'h264', session: null, replay: true, rec: 'on', inGame: 'Rocket League', seconds: 30, height: 1080, fps: 60, audio: true, sound: true, source: 'screen', onlyGame: true, gamePriority: true, maxGB: 0, theme: 'jaune', hotClip: 'F8', hotShot: 'F9', autostart: true, dir: 'C:\\Users\\toi\\Videos\\History Clips', version: 'démo' }),
   account: async () => ({ compte: { pseudo: 'Alex' } }), setSettings: async () => ({ ok: true }), updGet: async () => ({ state: 'idle' }),
 };
 const api = new Proxy(window.hc ?? DEMO, { get: (t, k) => t[k] ?? (typeof k === 'string' && k.startsWith('on') ? () => {} : async () => null) });
@@ -36,7 +36,7 @@ const gbg = g => `background:${gameBackground(g) ? `linear-gradient(#0006,#0006)
 function card(c) {
   if (c.pending) return `<button class="card glass pending" disabled aria-busy="true"><div class="thumb"><span class="pending-label">🎬 ${esc(c.stage)}</span><span class="tag">${gico(c.game)}${esc(c.game)}</span></div><div class="info"><b>Clip pris · préparation en cours</b><small>Disponible à la fin de la sauvegarde</small></div></button>`;
   const poster = !c.url && art[c.game]?.img ? ` style="background-image:url('${esc(art[c.game].img)}')"` : '';
-  return `<button class="card glass" data-t="${esc(c.token)}"><div class="thumb"${poster}>${c.image ? `<img src="${esc(c.url)}" alt="" loading="lazy" decoding="async">` : c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy" decoding="async">` : ''}<span class="tag">${gico(c.game)}${esc(c.game)}</span>${c.fav ? '<span class="star">⭐</span>' : ''}${c.image ? '<span class="dur">📸</span>' : ''}</div>
+  return `<button class="card glass" data-t="${esc(c.token)}"><div class="thumb"${poster}>${c.image ? `<img src="${esc(c.url)}" alt="" loading="lazy" decoding="async">` : c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy" decoding="async">` : ''}<span class="tag">${gico(c.game)}${esc(c.game)}</span>${c.fav ? '<span class="star">⭐</span>' : ''}${c.image ? '<span class="dur">📸</span>' : ''}${(() => { const k = /\((but|but aérien|passe décisive|arrêt décisif|démolition|triplé|session)\)/i.exec(c.name)?.[1]; return k ? `<span class="auto">${{ session: '⏺' }[k.toLowerCase()] ?? (/but|triplé/i.test(k) ? '⚽' : '🔥')} ${esc(k)}</span>` : c.marks?.length ? `<span class="auto">🔥 ${c.marks.length}</span>` : ''; })()}</div>
     <div class="info"><b>${esc(c.name)}</b><small>${when(c.at)} · ${size(c.size)}</small></div></button>`;
 }
 const emptyMsg = (t = 'Aucun clip ici pour l’instant') => `<div class="empty"><b>${t}</b>En jeu, appuie sur ${keyText(settings.hotClip ?? 'F8')} pour garder les ${settings.seconds ?? 30} dernières secondes.</div>`;
@@ -163,9 +163,9 @@ function openViewer(c) {
   releaseClipMedia(); cur = c;
   $('vStatus').hidden = true;
   $('vTitle').textContent = `${c.name} · ${c.game}`;
-  $('vImg').hidden = !c.image; $('vVideo').hidden = c.image; $('trim').hidden = c.image; $('vExport').hidden = c.image; $('vCopy').hidden = !c.image; $('vGif').hidden = c.image; $('vCompress').hidden = c.image;
+  $('vImg').hidden = !c.image; $('vVideo').hidden = c.image; $('trim').hidden = c.image; $('vExport').hidden = c.image; $('vCopy').hidden = !c.image; $('vGif').hidden = c.image; $('vCompress').hidden = c.image; $('vVertical').hidden = c.image; document.querySelectorAll('.vgroup')[1].hidden = c.image;
   if (c.image) $('vImg').src = c.url; else { $('vVideo').src = c.url; $('vVideo').load(); $('vVideo').play().catch(e => { if (cur === c && e.name !== 'AbortError') { $('vStatus').hidden = false; $('vStatus').textContent = 'Clique sur Lecture. Si le clip reste bloqué, ouvre-le depuis son dossier ou réessaie sa réparation.'; } }); }
-  $('vFav').textContent = c.fav ? '⭐ Retirer des favoris' : '⭐ Favori';
+  $('vFav').textContent = c.fav ? '★' : '☆'; $('vFav').classList.toggle('on', Boolean(c.fav));
   $('viewer').showModal();
 }
 // ---------- Découpe : timeline avec poignées, bande d'images, lecture de la sélection ----------
@@ -295,7 +295,7 @@ $('doTrim').addEventListener('click', () => {
     load();
   });
 });
-$('vFav').addEventListener('click', async () => { cur.fav = await api.fav(cur.token); $('vFav').textContent = cur.fav ? '⭐ Retirer des favoris' : '⭐ Favori'; load(); });
+$('vFav').addEventListener('click', async () => { cur.fav = await api.fav(cur.token); $('vFav').textContent = cur.fav ? '★' : '☆'; $('vFav').classList.toggle('on', Boolean(cur.fav)); toast(cur.fav ? '⭐ Ajouté aux favoris' : 'Retiré des favoris'); load(); });
 $('vRename').addEventListener('click', () => ask('✏ Renommer le clip', `<input type="text" id="mName" maxlength="80" value="${esc(cur.name)}">`, async () => { await api.rename(cur.token, $('mName').value); $('vTitle').textContent = `${$('mName').value} · ${cur.game}`; load(); }));
 $('vFolder').addEventListener('click', () => api.open(cur.token, 'folder'));
 $('vCopy').addEventListener('click', async () => toast((await api.copy(cur.token)) ? '📋 Image copiée' : 'Copie impossible'));
@@ -510,6 +510,10 @@ async function paintSettings() {
   $('captureStats').textContent = s.captureBackend === 'native' && s.captureStats ? `Encodeur : ${Math.round(s.captureStats.fps)} i/s mesurées (cible ${s.fps})` : s.nativeFailure ? 'Mode compatible actif après une interruption de capture : la fluidité peut être réduite.' : 'La cadence mesurée apparaît pendant la capture native.';
   $('sReplay').checked = s.replay; $('sSeconds').value = String(s.seconds); $('sHeight').value = String(s.height); $('sFps').value = String(s.fps);
   void fillMics(s.micId ?? '');
+  $('sAutoGoal').checked = s.autoGoal !== false; $('sAutoMore').checked = s.autoMore !== false; $('sAutoPeaks').checked = s.autoPeaks !== false;
+  const rl = s.rl ?? {};
+  $('rlStatus').textContent = rl.state === 'on' ? `✅ Rocket League connecté${rl.me ? ` · joueur : ${rl.me}` : ''}` : rl.ini === 'active' ? '✅ Activé dans Rocket League (se connecte pendant tes parties)' : rl.ini === 'à activer' ? '⚠ Pas encore activé dans Rocket League' : 'Lance Rocket League une fois en plein écran pour que Clips le trouve.';
+  $('rlEnable').hidden = rl.ini === 'active' || rl.state === 'on';
   $('sQuality').value = s.quality ?? 'ultra'; $('sCodec').value = s.codec ?? 'h264';
   $('sAudio').checked = s.audio; $('sMic').checked = Boolean(s.mic); $('sMicVol').value = String(s.micVol ?? 100); $('oMicVol').textContent = `${s.micVol ?? 100} %`; $('sSound').checked = s.sound; $('sOnlyGame').checked = s.onlyGame; $('sPriority').checked = s.gamePriority; $('sAuto').checked = s.autostart;
   $('sGameVol').value = String(s.gameVol ?? 100); $('oGameVol').textContent = `${s.gameVol ?? 100} %`;
@@ -531,6 +535,11 @@ async function fillMics(cur) {
   $('sMicDev').innerHTML = '<option value="">Micro par défaut de Windows</option>' + list.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `Micro ${i + 1}`)}</option>`).join('');
   $('sMicDev').value = list.some(d => d.deviceId === cur) ? cur : '';
 }
+for (const [id, k, on, off] of [['sAutoGoal', 'autoGoal', '⚽ Clip auto de tes buts activé', 'Clip auto des buts coupé'], ['sAutoMore', 'autoMore', '✅ Arrêts, démolitions et passes aussi', 'Seulement les buts'], ['sAutoPeaks', 'autoPeaks', '🔥 Moments forts marqués', 'Moments forts non marqués']]) $(id).addEventListener('change', e => setP({ [k]: e.target.checked }, e.target.checked ? on : off));
+$('rlEnable').addEventListener('click', async () => {
+  const r = await api.rlEnable();
+  toast(r?.ok ? (r.already ? '✅ Déjà activé' : '✅ Activé : redémarre Rocket League une fois') : r?.error ?? 'Activation impossible'); paintSettings();
+});
 $('sMicDev').addEventListener('change', e => setP({ micId: e.target.value }, '🎙 Micro choisi : le replay redémarre'));
 $('micTest').addEventListener('click', async () => {
   const b = $('micTest'); if (b.disabled) return; b.disabled = true;

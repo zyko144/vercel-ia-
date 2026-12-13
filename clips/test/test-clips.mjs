@@ -40,3 +40,17 @@ console.log('✅ History Clips : bonnes images de jeu');
   if (!mix('v.mkv', [], 'o.mp4', 5, { hevc: true }).includes('hvc1')) throw Error('HEVC lisible sous Windows/Discord');
   console.log('✅ Clips 0.10 : GIF, compression Discord, HEVC');
 }
+{
+  const { enableStatsIni, parseRl, findPeaks } = await import('../src/core.js');
+  const a = enableStatsIni('');
+  if (!a.text.includes('PacketSendRate=10') || !a.text.includes('WebPort=49124') || !a.changed) throw Error('ini vide activé');
+  const b = enableStatsIni('[Autre]\r\nX=1\r\n[TAGame.MatchStatsExporter_TA]\r\nPacketSendRate=30\r\nPort=50000\r\nWebPort=0\r\n');
+  if (!b.text.includes('PacketSendRate=30') || !b.text.includes('Port=50000') || b.webPort !== 49124 || !b.text.includes('[Autre]\r\nX=1')) throw Error('ini existant conservé');
+  if (enableStatsIni(b.text).changed) throw Error('ini déjà actif');
+  if (parseRl('{"Event":"GoalScored","Data":"{\\"Scorer\\":{\\"Name\\":\\"Ath\\"}}"}').data.Scorer.Name !== 'Ath') throw Error('Data en texte');
+  const lv = Array.from({ length: 300 }, (_, i) => (i > 150 && i < 170 ? -15 : -50 + (i % 7)));
+  const pk = findPeaks(lv);
+  if (pk.length !== 1 || Math.abs(pk[0] - 16) > 1) throw Error(`pic attendu vers 16 s : ${pk}`);
+  if (findPeaks(Array(300).fill(-40)).length) throw Error('aucun pic sur son plat');
+  console.log('✅ Actions : ini Rocket League, messages Stats API, moments forts au son');
+}

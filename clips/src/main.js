@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import updaterMod from 'electron-updater';
-import { artMatch, artTerm, clipName, compressArgs, encArgs, gifArgs, ffmpegArgs, micMixArgs, nativeMixArgs, gameLabel, isMedia, parseFg, safeName, unpacked, validAccel } from './core.js';
+import { artMatch, artTerm, clipName, compressArgs, enableStatsIni, encArgs, findPeaks, gifArgs, parseRl, ffmpegArgs, micMixArgs, nativeMixArgs, gameLabel, isMedia, parseFg, safeName, unpacked, validAccel } from './core.js';
 
 import { promisify } from 'node:util';
 import { localGameArt } from './gameArt.js';
@@ -56,7 +56,7 @@ app.commandLine.appendSwitch('js-flags', '--max-old-space-size=256');
 protocol.registerSchemesAsPrivileged([{ scheme: 'clip', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 // ---------- Réglages (fichier JSON dans le dossier de l'appli) ----------
-const DEFAULTS = { replay: true, seconds: 30, height: 1080, fps: 60, quality: 'ultra', codec: 'h264', audio: true, hotClip: 'F8', hotShot: 'F9', hotMark: 'F7', hotRec: 'F10', markers: [], autostart: true, favs: [], names: {},
+const DEFAULTS = { replay: true, seconds: 30, height: 1080, fps: 60, quality: 'ultra', codec: 'h264', audio: true, hotClip: 'F8', hotShot: 'F9', hotMark: 'F7', hotRec: 'F10', autoGoal: true, autoMore: true, autoPeaks: true, actions: {}, markers: [], autostart: true, favs: [], names: {},
   source: 'screen', mic: false, micVol: 100, gameVol: 100, onlyGame: true, gamePriority: true, maxGB: 0, sound: true, theme: 'jaune', art2: {}, exes: {} };
 const SET_FILE = () => path.join(app.getPath('userData'), 'reglages.json');
 let st = { ...DEFAULTS };
@@ -159,6 +159,7 @@ function onForeground(v) {
   fg = { ...v, game: gameLabel(v) };
   const isGame = fg.full && fg.game !== 'Bureau' && !/^(History Clips|History Launcher)$/i.test(fg.game);
   if (isGame && fg.exe) { st.exes[safeName(fg.game)] = fg.exe; }
+  rlWatch();
   if (!st.replay || !st.onlyGame && st.source !== 'game') return;
   if (isGame) {
     clearTimeout(noGameTimer);
@@ -312,18 +313,18 @@ async function probe(f) {
     p.on('close', () => { clearTimeout(timer); ok(err); }); p.on('error', () => { clearTimeout(timer); ok(''); });
   });
   const d = /Duration: (\d+):(\d+):([\d.]+)/.exec(out); const st0 = /start: ([\d.-]+)/.exec(out);
-  return { dur: d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0, start: st0 ? Number(st0[1]) : 0, audio: /Stream #.*Audio:/.test(out), h264: /Video: h264\b/.test(out), hevc: /Video: hevc\b/.test(out) };
+  return { dur: d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0, start: st0 ? Number(st0[1]) : 0, audio: /Stream #.*Audio:/.test(out), h264: /Video: h264\b/.test(out), hevc: /Video: hevc\b/.test(out), tracks: (out.match(/Stream #.*Audio:/g) ?? []).length };
 }
 let savingClip = null;
 const pendingClips = new Map();
-const saveClip = (game, sess = null) => {
+const saveClip = (game, sess = null, tag = '') => {
   // Un arrêt de session attend la sauvegarde en cours au lieu d’être ignoré.
   if (sess) return Promise.resolve(savingClip).catch(() => {}).then(() => mediaJobs.run(() => saveClipWork(game, sess))).catch(err => { notify('Enregistrement non sauvegardé', err.message); return { ok: false, error: err.message }; });
 
-  if (!savingClip) savingClip = mediaJobs.run(() => saveClipWork(game)).catch(err => { notify('Clip non enregistré', err.message); return { ok: false, error: err.message }; }).finally(() => { savingClip = null; });
+  if (!savingClip) savingClip = mediaJobs.run(() => saveClipWork(game, null, tag)).catch(err => { notify('Clip non enregistré', err.message); return { ok: false, error: err.message }; }).finally(() => { savingClip = null; });
   return savingClip;
 };
-async function saveClipWork(game, sess = null) {
+async function saveClipWork(game, sess = null, tag = '') {
   if (!sess && (!recWin || recState !== 'on')) {
     if (!st.replay) { st.replay = true; saveSt(); }
     if (st.onlyGame && !inGame() && !game) return notify('Aucun jeu en cours', 'Le replay démarre tout seul quand un jeu est en plein écran (réglable dans les réglages).');
@@ -377,11 +378,12 @@ async function saveClipWork(game, sess = null) {
     markPending('Finalisation du clip…');
     const result = await probe(encoded);
     if (!result.dur || ((audioWanted || micWanted) && !result.audio)) throw Error('Le clip produit est incomplet : il n’a pas été ajouté à la galerie.');
-    const out = path.join(dir, clipName(label, 'mp4').replace('.mp4', `${sess ? ' (session)' : ''}-${randomUUID().slice(0, 6)}.mp4`));
+    const out = path.join(dir, clipName(label, 'mp4').replace('.mp4', `${sess ? ' (session)' : tag ? ` (${tag})` : ''}-${randomUUID().slice(0, 6)}.mp4`));
     await rename(encoded, out);
     pendingClips.delete(pendingToken);
     notifyClip(label, 'saved');
     changed(); await saveSt(); void prune().catch(() => {});
+    if (st.autoPeaks !== false) void markPeaks(out, result.dur, result.tracks).catch(() => {});
     return { ok: true };
   } catch (err) { notifyClip(label, 'error', err.message); return { ok: false, error: err.message }; }
   finally {
@@ -476,6 +478,91 @@ async function cleanupStale() {
     }
   }
 }
+// ---------- Moments forts : pics de son dans le clip (but, explosion, cris…) ----------
+async function markPeaks(file, dur, tracks = 1) {
+  // Dernière piste = jeu seul (sans micro) quand elle existe : les cris au micro ne comptent pas.
+  const bin = await FFMPEG();
+  const text = await new Promise(ok => {
+    let out = ''; const p = spawn(bin, ['-hide_banner', '-nostats', '-i', file, '-map', `0:a:${Math.max(0, tracks - 1)}`, '-af', 'aresample=48000,asetnsamples=4800,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-', '-f', 'null', '-'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* pas grave */ }
+    p.stdout.on('data', d => { out += d; }); p.on('close', () => ok(out)); p.on('error', () => ok(''));
+  });
+  const levels = [...text.matchAll(/RMS_level=(-?[\d.]+|-inf)/g)].map(x => x[1] === '-inf' ? -90 : Number(x[1]));
+  const peaks = findPeaks(levels, 0.1);
+  if (!peaks.length || !dur) return;
+  // Même format que les marqueurs : secondes avant la fin du clip.
+  st.actions = Object.fromEntries([...Object.entries(st.actions ?? {}).slice(-400), [file, peaks.map(t => Math.round((dur - t) * 10) / 10)]]);
+  await saveSt(); changed();
+}
+
+// ---------- Rocket League : API officielle « Stats API » (but, arrêt, démolition en direct) ----------
+let rlWs = null, rlRetry = null, rlMe = '', rlState = 'off', rlReplay = false, rlLastAuto = 0, rlIni = null;
+const rlExe = () => Object.entries(st.exes ?? {}).find(([g, e]) => /rocket ?league/i.test(g) && /\.exe$/i.test(e))?.[1] ?? null;
+function rlIniPaths() {
+  const exe = rlExe(); if (!exe) return null;
+  const dir = path.join(path.dirname(exe), '..', '..', 'TAGame', 'Config');
+  return { dir, user: path.join(dir, 'TAStatsAPI.ini'), def: path.join(dir, 'DefaultStatsAPI.ini') };
+}
+async function rlReadIni() {
+  const p = rlIniPaths(); if (!p) { rlIni = 'introuvable'; return null; }
+  const file = await stat(p.user).then(() => p.user, () => p.def);
+  const text = await readFile(file, 'utf8').catch(() => '');
+  const r = enableStatsIni(text); st.rlPort = r.webPort;
+  rlIni = r.changed ? 'à activer' : 'active'; return { file, ...r };
+}
+async function rlEnable() {
+  const ini = await rlReadIni();
+  if (!ini) return { ok: false, error: 'Lance Rocket League une fois en plein écran pour que Clips trouve le jeu.' };
+  if (!ini.changed) return { ok: true, already: true };
+  try { await writeFile(ini.file, ini.text); }
+  catch {
+    // Dossier du jeu protégé (Program Files) : copie avec l’autorisation Windows.
+    const tmp = path.join(app.getPath('temp'), `history-clips-stats-${randomUUID()}.ini`);
+    await writeFile(tmp, ini.text);
+    const elevate = path.join(process.resourcesPath, 'elevate.exe');
+    await new Promise((ok, ko) => spawn(elevate, ['cmd.exe', '/c', 'copy', '/y', tmp, ini.file], { windowsHide: true }).on('close', c => (c === 0 ? ok() : ko(Error('autorisation refusée')))).on('error', ko))
+      .finally(() => rm(tmp, { force: true }).catch(() => {}));
+  }
+  await rlReadIni(); saveSt(); changed();
+  return rlIni === 'active' ? { ok: true, restart: true } : { ok: false, error: 'Le fichier du jeu n’a pas pu être modifié.' };
+}
+ipcMain.handle('rl:enable', () => rlEnable().catch(err => ({ ok: false, error: err.message })));
+function rlWatch() {
+  clearTimeout(rlRetry);
+  const wanted = (st.autoGoal || st.autoMore) && st.replay && inGame() && /rocket ?league/i.test(fg.game);
+  if (!wanted) { const ws = rlWs; rlWs = null; rlState = 'off'; ws?.close(); return; }
+  if (rlWs || typeof WebSocket !== 'function') return;
+  if (rlIni === null) void rlReadIni().catch(() => {});
+  const ws = new WebSocket(`ws://127.0.0.1:${st.rlPort || 49124}`); rlWs = ws;
+  ws.onopen = () => { if (rlWs === ws) { rlState = 'on'; changed(); } };
+  ws.onmessage = e => { if (rlWs === ws) onRl(parseRl(String(e.data))); };
+  ws.onclose = () => { if (rlWs !== ws) return; rlWs = null; rlState = 'off'; rlRetry = setTimeout(rlWatch, 10_000); };
+  ws.onerror = () => { try { ws.close(); } catch { /* fermé */ } };
+}
+function rlAction(kind, clip) {
+  st.markers = [...(st.markers ?? []), Date.now()].slice(-500); saveSt();
+  if (!clip || Date.now() - rlLastAuto < 8000 || recState !== 'on') return;
+  rlLastAuto = Date.now();
+  // Attendre la célébration pour qu’elle soit dans le clip.
+  setTimeout(() => { void saveClip(fg.game, null, kind); }, 3000);
+}
+function onRl(m) {
+  if (!m) return;
+  const { event, data } = m;
+  if (event === 'UpdateState') { const t = data.Game?.Target; if (!rlReplay && data.Game?.bHasTarget && t?.Name) rlMe = t.Name; return; }
+  if (['RoundStarted', 'MatchCreated', 'MatchInitialized', 'CountdownBegin'].includes(event)) { rlReplay = false; return; }
+  if (event === 'GoalScored') {
+    const mine = rlMe && data.Scorer?.Name === rlMe, assist = rlMe && data.Assister?.Name === rlMe;
+    rlReplay = true;
+    rlAction(mine ? 'but' : assist ? 'passe décisive' : 'but', st.autoGoal && (mine || (assist && st.autoMore)));
+    return;
+  }
+  if (event === 'StatfeedEvent' && rlMe && data.MainTarget?.Name === rlMe) {
+    const kind = { EpicSave: 'arrêt décisif', Save: 'arrêt', Demolish: 'démolition', AerialGoal: 'but aérien', HatTrick: 'triplé' }[data.EventName];
+    if (kind && kind !== 'arrêt') rlAction(kind, st.autoMore && ['arrêt décisif', 'démolition'].includes(kind));
+  }
+}
+
 // ---------- Enregistrement de session (comme le mode « Record » de Medal) ----------
 async function toggleSession() {
   if (recSession) {
@@ -532,6 +619,7 @@ ipcMain.handle('clips:list', async () => [...pendingClips.values(), ...(await li
   const t = tokenOf(file);
   // Marqueurs (touche F7 en jeu : kill, victoire…) tombés dans ce clip : secondes avant la fin du clip
   const marks = (st.markers ?? []).filter((m) => m <= s.mtimeMs && m >= s.mtimeMs - ((st.seconds ?? 30) + 3) * 1000).map((m) => Math.round((s.mtimeMs - m) / 100) / 10);
+  for (const x of st.actions?.[file] ?? []) if (marks.every(y => Math.abs(y - x) > 2)) marks.push(x);
   return { marks, token: t, game: dir, name: st.names[file] ?? f.replace(/\.(mp4|webm|png)$/i, ''), file: f, at: s.mtimeMs, size: s.size, image: /\.png$/i.test(f), fav: st.favs.includes(file), url: `clip://f/${t}${path.extname(f)}`, thumb: /\.png$/i.test(f) ? null : `clip://t/${t}.jpg?v=${Math.round(s.mtimeMs)}` };
 })].sort((a, b) => b.at - a.at));
 // Espace maximum : les plus vieux clips (hors favoris) partent à la corbeille
@@ -871,7 +959,7 @@ mediaHandle('clips:discord', async (_e, t, to, guild) => {
 });
 
 // ---------- Réglages ----------
-ipcMain.handle('settings:get', () => ({ ...st, noAudio: Boolean(st.noAudio), noMic: Boolean(st.noMic), token: undefined, art: undefined, art2: undefined, exes: undefined, names: undefined, favs: undefined, rec: recState, session: recSession?.at ?? null, captureBackend, captureStats, nativeFailure, inGame: inGame() ? fg.game : null, dir: ROOT(), version: app.getVersion() }));
+ipcMain.handle('settings:get', () => ({ ...st, noAudio: Boolean(st.noAudio), noMic: Boolean(st.noMic), token: undefined, art: undefined, art2: undefined, exes: undefined, names: undefined, favs: undefined, rec: recState, session: recSession?.at ?? null, rl: { state: rlState, me: rlMe || null, ini: rlIni }, actions: undefined, captureBackend, captureStats, nativeFailure, inGame: inGame() ? fg.game : null, dir: ROOT(), version: app.getVersion() }));
 ipcMain.handle('settings:set', (_e, p) => {
   let replayChanged = false; let restart = false;
   if ('replay' in p) { st.replay = Boolean(p.replay); replayChanged = true; }
@@ -885,6 +973,7 @@ ipcMain.handle('settings:set', (_e, p) => {
   if (['jaune', 'bleu', 'rouge', 'violet', 'vert', 'rose'].includes(p.theme)) st.theme = p.theme;
   for (const k of ['audio', 'mic', 'onlyGame', 'gamePriority', 'sound']) if (k in p) { st[k] = Boolean(p[k]); if (k !== 'sound') restart = true; }
   if ('micId' in p && typeof p.micId === 'string' && p.micId.length < 300) { st.micId = p.micId; restart = true; }
+  for (const k of ['autoGoal', 'autoMore', 'autoPeaks']) if (k in p) st[k] = Boolean(p[k]);
   if ('micVol' in p) st.micVol = Math.max(0, Math.min(200, Math.round(Number(p.micVol) || 0)));
   if ('gameVol' in p) st.gameVol = Math.max(0, Math.min(200, Math.round(Number(p.gameVol) || 0)));
   if ('autostart' in p) { st.autostart = Boolean(p.autostart); if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: st.autostart, args: ['--demarrage'] }); }
@@ -897,6 +986,7 @@ ipcMain.handle('settings:set', (_e, p) => {
   saveSt();
   if (replayChanged || restart) { nativeFailed = false; captureRecovery.reset(); }
   if (replayChanged) setReplay(st.replay).catch(() => {}); else if (restart) restartReplay();
+  rlWatch();
   return { ok: true };
 });
 ipcMain.handle('settings:folder', async () => {
