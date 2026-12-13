@@ -2,7 +2,7 @@
   "name": "history-clips",
   "productName": "History Clips",
   "version": "0.13.0",
-  "releaseNotes": "🎮 Manette PlayStation : reste appuyé 2 secondes sur le pavé tactile pour garder un clip (DualShock 4 et DualSense, USB ou Bluetooth). Réglable dans Paramètres › Raccourcis.",
+  "releaseNotes": "🎮 Manette PlayStation : reste appuyé 2 secondes sur le pavé tactile pour garder un clip (DualShock 4 et DualSense, USB ou Bluetooth). Réglable dans Paramètres › Raccourcis. 🔔 Notification de clip plus petite et plus discrète.",
   "description": "Garde tes meilleurs moments de jeu : replay en fond, découpe, galerie par jeu et partage sur Discord",
   "main": "src/main.js",
   "type": "module",

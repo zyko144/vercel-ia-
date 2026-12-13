@@ -1,7 +1,8 @@
 window.clipNotice.onShow(({ game, phase, detail, sound }) => {
-document.getElementById('title').textContent = phase === 'saving' ? 'Clip pris !' : phase === 'saved' ? 'Clip bien enregistré' : 'Clip non enregistré';
+document.body.className = phase;
+document.getElementById('title').textContent = phase === 'saving' ? 'Clip pris' : phase === 'saved' ? 'Clip gardé' : 'Clip non enregistré';
 document.getElementById('state').textContent = phase === 'saving' ? '●' : phase === 'saved' ? '✓' : '!';
-document.getElementById('game').textContent = phase === 'saving' ? `${game} · Enregistrement en cours…` : detail || game || 'Ton moment est prêt dans la galerie';
+document.getElementById('game').textContent = phase === 'error' ? detail || game || '' : game || '';
 // Un seul carillon, sans dépendre des sons ou du mode concentration Windows.
 if (sound && phase === 'saving') {
   try {

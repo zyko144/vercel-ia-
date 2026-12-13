@@ -80,7 +80,7 @@ const changed = () => send('clips:changed');
 let clipNotice = null, clipNoticeReady = null, clipNoticeTimer = null, clipNoticeSerial = 0;
 function prepareClipNotice() {
   if (clipNotice && !clipNotice.isDestroyed()) return clipNoticeReady;
-  const notice = new BrowserWindow({ width: 360, height: 116,
+  const notice = new BrowserWindow({ width: 260, height: 54,
     frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, show: false,
     alwaysOnTop: true, hasShadow: false, autoHideMenuBar: true,
     webPreferences: { preload: path.join(here, 'clipNotice.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
@@ -99,11 +99,11 @@ function notifyClip(label, phase = 'saving', detail = '') {
     void prepareClipNotice().then(notice => {
       if (serial !== clipNoticeSerial || notice.isDestroyed() || app.quitting) return;
       const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-      notice.setPosition(workArea.x + workArea.width - 380, workArea.y + 20);
+      notice.setPosition(workArea.x + workArea.width - 276, workArea.y + 16);
       notice.webContents.send('clip-notice:show', { game: label, phase, detail, sound });
       notice.showInactive();
       clearTimeout(clipNoticeTimer);
-      clipNoticeTimer = setTimeout(() => { if (!notice.isDestroyed()) notice.hide(); }, 4500);
+      clipNoticeTimer = setTimeout(() => { if (!notice.isDestroyed()) notice.hide(); }, phase === 'error' ? 4500 : phase === 'saved' ? 1800 : 6000);
     }).catch(fallback);
   } catch { fallback(); }
 }
