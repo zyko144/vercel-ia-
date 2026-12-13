@@ -38,7 +38,8 @@ fetch('https://zyko144.github.io/vercel-ia-/api.json', { signal: AbortSignal.tim
   if (/^https:\/\/[\w.-]+\.(onrender\.com|vercel\.app|fly\.dev|railway\.app|koyeb\.app|up\.railway\.app)$/.test(u)) API = u;
 }).catch(() => {});
 const SITE = 'https://zyko144.github.io/vercel-ia-/clips/';
-if (!app.requestSingleInstanceLock()) app.quit();
+const firstInstance = app.requestSingleInstanceLock();
+if (!firstInstance) app.quit();
 app.setAppUserModelId('fr.historyia.clips');
 // Sécurité : bac à sable pour toutes les fenêtres, aucune navigation / fenêtre / webview vers l'extérieur,
 // outils développeur fermés dans la version installée (personne ne peut injecter de code dans l'appli)
@@ -216,7 +217,7 @@ async function setReplay(on, keepSetting = false) {
   if (!src) { recState = 'error:aucun écran trouvé'; changed(); return; }
   recSource = src.id;
   recDisplayId = screen.getAllDisplays().find(d => String(d.id) === String(src.display_id))?.id ?? null;
-  recWin = new BrowserWindow({ show: false, width: 200, height: 100, webPreferences: { preload: path.join(here, 'recorder.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+  recWin = new BrowserWindow({ show: false, width: 200, height: 100, webPreferences: { preload: path.join(here, 'recorder.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
   const me = recWin; recWin.on('closed', () => { if (recWin === me) recWin = null; });
   resetRing();
   await me.loadFile(path.join(here, 'ui', 'recorder.html'));
@@ -259,7 +260,7 @@ async function setReplay(on, keepSetting = false) {
     }
   }
   if (generation !== replayGeneration || me.isDestroyed()) return;
-  me.webContents.send('rec:start', src.id, { seconds: st.seconds, height: st.height, fps: st.fps, quality: st.quality, audio: st.audio, mic: st.mic, nativeVideo: captureBackend === 'native' });
+  me.webContents.send('rec:start', src.id, { seconds: st.seconds, height: st.height, fps: st.fps, quality: st.quality, audio: st.audio, mic: st.mic, micId: st.micId || '', nativeVideo: captureBackend === 'native' });
   tray?.setToolTip(`History Clips · replay actif (${st.hotClip} pour garder les ${st.seconds} dernières secondes)`);
 }
 let restarting = null;
@@ -350,6 +351,10 @@ async function saveClipWork(game, sess = null) {
     await mkdir(dir, { recursive: true });
     if (sess && (buffer !== replayBuffer || buffer.session === null)) throw Error('Le replay a redémarré pendant l’enregistrement : la session est perdue.');
     const snap = await buffer.snapshot(tmp, micWanted ? micTmp : null, native && audioWanted ? gameTmp : null, sess ? buffer.session : null).finally(() => { if (sess) buffer.endSession(); });
+    if (snap.coverage?.mic < 0.7) {
+      void writeFile(path.join(app.getPath('userData'), 'micro-diagnostic.json'), JSON.stringify({ coverage: snap.coverage, micId: st.micId || 'défaut', at: Date.now() })).catch(() => {});
+      notify('Micro qui coupe', 'Ton micro n’envoie le son que par moments. Choisis-le dans Paramètres › Enregistrement › Micro et teste-le.');
+    }
     markPending('Préparation audio et vidéo…');
     const [source, gameInfo, micInfo] = await Promise.all([
       probe(tmp), native && snap.game ? probe(gameTmp) : null, snap.mic ? probe(micTmp) : null,
@@ -457,6 +462,20 @@ async function screenshot() {
   changed();
 }
 
+// Après un plantage ou une coupure : vieux replays temporaires et clips à moitié écrits (fichiers cachés « .xxx »).
+async function cleanupStale() {
+  if (!firstInstance) return;
+  await rm(path.join(app.getPath('temp'), 'history-clips-replay'), { recursive: true, force: true }).catch(() => {});
+  const old = Date.now() - 6 * 3600_000;
+  for (const d of await readdir(ROOT(), { withFileTypes: true }).catch(() => [])) {
+    if (!d.isDirectory() || d.name.startsWith('.')) continue;
+    for (const f of await readdir(path.join(ROOT(), d.name)).catch(() => [])) {
+      if (!f.startsWith('.') || !/\.(webm|mp4|gif)$/i.test(f)) continue;
+      const file = path.join(ROOT(), d.name, f), s = await stat(file).catch(() => null);
+      if (s && s.mtimeMs < old) await rm(file, { force: true }).catch(() => {});
+    }
+  }
+}
 // ---------- Enregistrement de session (comme le mode « Record » de Medal) ----------
 async function toggleSession() {
   if (recSession) {
@@ -865,6 +884,7 @@ ipcMain.handle('settings:set', (_e, p) => {
   if ([0, 10, 20, 50, 100].includes(Number(p.maxGB))) { st.maxGB = Number(p.maxGB); prune().catch(() => {}); }
   if (['jaune', 'bleu', 'rouge', 'violet', 'vert', 'rose'].includes(p.theme)) st.theme = p.theme;
   for (const k of ['audio', 'mic', 'onlyGame', 'gamePriority', 'sound']) if (k in p) { st[k] = Boolean(p[k]); if (k !== 'sound') restart = true; }
+  if ('micId' in p && typeof p.micId === 'string' && p.micId.length < 300) { st.micId = p.micId; restart = true; }
   if ('micVol' in p) st.micVol = Math.max(0, Math.min(200, Math.round(Number(p.micVol) || 0)));
   if ('gameVol' in p) st.gameVol = Math.max(0, Math.min(200, Math.round(Number(p.gameVol) || 0)));
   if ('autostart' in p) { st.autostart = Boolean(p.autostart); if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: st.autostart, args: ['--demarrage'] }); }
@@ -957,7 +977,8 @@ app.whenReady().then(async () => {
   try { st = { ...DEFAULTS, ...JSON.parse(await readFile(SET_FILE(), 'utf8')) }; } catch { /* premier lancement */ }
   // 0.10 : passage unique au mode Ultra (qualité constante type Medal).
   if (!st.q10) { if (st.quality === 'high') st.quality = 'ultra'; st.q10 = true; saveSt(); }
-  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb((perm === 'media' && wc === recWin?.webContents) || (perm === 'fullscreen' && wc === win?.webContents) || (perm === 'clipboard-sanitized-write' && wc === win?.webContents)));
+  await cleanupStale();
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => cb((perm === 'media' && wc === recWin?.webContents) || (perm === 'media' && wc === win?.webContents && !details?.mediaTypes?.includes('video')) || (perm === 'fullscreen' && wc === win?.webContents) || (perm === 'clipboard-sanitized-write' && wc === win?.webContents)));
   // Capture pour l'enregistreur : la source choisie (écran ou fenêtre du jeu), avec le son du PC en « loopback »
   session.defaultSession.setDisplayMediaRequestHandler(async (req, cb) => {
     if (req.frame !== recWin?.webContents.mainFrame) return cb({});

@@ -4,12 +4,9 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https: clip:; media-src clip:; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>History Clips</title>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="quick-support.css"></head>
+<link rel="stylesheet" href="style.css"></head>
 <body data-theme="jaune">
-<div class="neon" aria-hidden="true"></div>
 <aside class="side">
-  <div class="sidebg" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="brandmark"><img src="icon.png" alt="History Clips"><span>History <b>Clips</b></span></div>
   <nav id="nav">
     <button data-v="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
@@ -21,7 +18,6 @@
   <h5>Tes jeux</h5>
   <nav id="games" class="games-nav"></nav>
   <div class="grow"></div>
-  <button type="button" class="launchlink" id="launcherLink" title="Ouvrir History Launcher (ou le télécharger)"><img src="launcher.png" alt="">History Launcher<em>↗</em></button>
   <button class="navlike" data-v="reglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.8H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.8-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-1.2 2.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Paramètres</button>
   <button class="profile" id="profile" title="Mon compte"><span class="avatar" id="avatar">?</span><div><b id="pName">Invité</b><small id="pSub">Se connecter</small></div></button>
 </aside>
@@ -31,11 +27,9 @@
   <span class="pill" id="replayPill" title="État du replay"><b></b><span></span></span>
   <button type="button" class="updpill" id="updPill" hidden></button>
   <button type="button" class="btn ghost sm" id="recBtn">⏺ Enregistrer</button><button type="button" class="btn play sm" id="saveNow">🎬 Garder un clip</button>
-  <button type="button" class="dcbtn" id="discordBtn" title="Rejoindre le serveur Discord History Clips"><svg class="dc" viewBox="0 0 24 24"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.6 1.3a18.3 18.3 0 0 0-5.6 0L8.6 3a19.7 19.7 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18.1a19.9 19.9 0 0 0 6 3l1.3-2a12.9 12.9 0 0 1-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.7-3.7-13.7zM8.3 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm7.4 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg></button>
   <div class="winbtns"><button data-win="min" title="Réduire">—</button><button data-win="max" title="Agrandir">▢</button><button data-win="close" class="x" title="Fermer (reste près de l’horloge)">✕</button></div>
 </header>
 
-<div id="ambient" aria-hidden="true"></div>
 <main id="main">
   <section class="view on" id="v-home"></section>
   <section class="view" id="v-list"><div class="list-head"><h1 id="listTitle">Mes clips</h1><button type="button" class="btn sm" id="bestOfBtn" title="Assemble tes meilleurs clips des 7 derniers jours (favoris d’abord)">⭐ Best-of de la semaine</button><button type="button" class="btn sm" id="statsBtn" title="Combien de fois tes liens ont été vus">📊 Vues</button><button type="button" class="btn sm" id="montageBtn" title="Choisis plusieurs clips et assemble-les en un seul">🎞 Montage</button><div class="seg" id="sort"><button data-s="new" class="on">Récents</button><button data-s="old">Anciens</button><button data-s="big">Plus lourds</button></div></div><div class="grid" id="grid"></div></section>
@@ -63,6 +57,8 @@
           <label class="toggle"><input type="checkbox" id="sAudio"><span></span>Enregistrer le son du PC</label>
           <div class="row"><span>Volume jeu et musique dans le clip</span><span class="rng"><input type="range" id="sGameVol" min="0" max="200" step="10"><output id="oGameVol">100 %</output></span></div>
           <label class="toggle"><input type="checkbox" id="sMic"><span></span>Enregistrer mon micro (sur une piste à part : coupable au montage)</label>
+          <div class="row"><span>Micro utilisé</span><select id="sMicDev"><option value="">Micro par défaut de Windows</option></select></div>
+          <div class="row"><span>Tester le micro <small class="fine" id="micInfo">parle pendant 5 s</small></span><span class="meter"><i id="micLvl"></i></span><button type="button" class="btn sm" id="micTest">🎙 Tester</button></div>
           <div class="row"><span>Volume du micro dans le clip</span><span class="rng"><input type="range" id="sMicVol" min="0" max="200" step="10"><output id="oMicVol">100 %</output></span></div>
           <p class="fine">Audio à 48 kHz : musique stéréo préservée, sans réduction de bruit ni gain automatique. Avec le micro, le MP4 conserve aussi les pistes micro seul et jeu + musique seuls, à leur volume d’origine.</p>
           <label class="toggle"><input type="checkbox" id="sSound"><span></span>Petit son de confirmation quand un clip est gardé</label>
@@ -99,8 +95,6 @@
           <h3>⬆ Mises à jour</h3>
           <p id="sVer" class="fine"></p>
           <div class="row"><span id="updStatus">Les mises à jour s’installent toutes seules.</span><button type="button" class="btn sm" id="updCheck">Rechercher</button></div>
-          <button type="button" class="btn sm" id="openReview">⭐ Donner mon avis</button>
-          <button type="button" class="linkbtn" id="openSite">Site de History Clips</button>
         </div>
       </div>
     </div>
@@ -112,8 +106,6 @@
     <img src="icon.png" alt="" class="authlogo">
     <h1>Bienvenue sur <span>History Clips</span></h1>
     <p class="sub">Garde tes meilleurs moments de jeu en un appui.</p>
-    <button type="button" class="btn play big" id="authLauncher"><img src="icon.png" alt="">Se connecter avec History Launcher</button>
-    <div class="or"><span>ou</span></div>
     <div class="tabs" id="authTabs"><button data-auth="connexion" class="on">Se connecter</button><button data-auth="inscription">Créer un compte</button></div>
     <form id="authForm" autocomplete="on">
       <label class="field" id="pseudoField" hidden><span>Pseudo</span><input id="aPseudo" autocomplete="nickname" maxlength="20" placeholder="Ton pseudo"></label>
@@ -131,7 +123,7 @@
       <button type="button" class="linkbtn" id="stepBack">Retour</button>
     </form>
     <div class="authpair" id="authPair" hidden><h2 id="pairTitle">💻 Connexion avec un autre PC</h2><p class="sub" id="pairText">Sur History Launcher déjà connecté : clique sur ton nom en bas à gauche › <b>Connecter un autre PC</b>, puis entre ce code.</p><div class="paircode" id="pairCode">····-····</div><small class="hint">Valable 5 minutes.</small><button type="button" class="linkbtn" id="pairBack">Retour</button></div>
-    <div class="authlinks"><button class="linkbtn" type="button" id="authPairBtn">💻 Avec un code (autre PC)</button><button class="linkbtn" type="button" id="authForgot">Mot de passe oublié ?</button><button class="linkbtn" type="button" id="authSkip">Continuer sans compte</button></div>
+    <div class="authlinks"><button class="linkbtn" type="button" id="authForgot">Mot de passe oublié ?</button><button class="linkbtn" type="button" id="authSkip">Continuer sans compte</button></div>
   </div>
 </section>
 

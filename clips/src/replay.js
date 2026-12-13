@@ -118,20 +118,22 @@ export class ReplayBuffer {
       const v = this.tracks.video;
       if (v.files.length < 2) throw Error('Clip pas encore prêt : quelques secondes d’enregistrement sont nécessaires.');
       const cutoff = from ?? v.files.at(-1).time - this.seconds * 1000;
-      let micSaved = false, gameSaved = false, duration = 0;
+      let micSaved = false, gameSaved = false, duration = 0; const coverage = {};
       const tracks = [];
       for (const [kind, dest] of [['video', video], ['mic', mic], ['game', game]]) {
         const t = this.tracks[kind]; if (!t.files.length || !dest) continue;
         let first = t.files.findLastIndex(f => f.time + this.offsets[kind] <= cutoff);
         first = Math.max(0, first);
         if (kind === 'video') duration = (t.files.at(-1).end - t.files[first].time)/1000 + 1/this.fps;
-        const files = t.files.slice(first).map(part => part.file);
+        const parts = t.files.slice(first), files = parts.map(part => part.file);
+        // Part du temps réellement couverte par du son : détecte un micro qui « hache ».
+        if (kind !== 'video' && parts.length > 2) { const span = parts.at(-1).end - parts[0].time; coverage[kind] = span > 0 ? Math.min(1, parts.reduce((n, p) => n + p.end - p.time + 20, 0) / span) : 1; }
         for (const file of files) this.pins.set(file, (this.pins.get(file) ?? 0) + 1);
         tracks.push({ dest, header: t.parser.header, files });
         if (kind === 'mic') micSaved = true;
         if (kind === 'game') gameSaved = true;
       }
-      return { tracks, result: { mic: micSaved, game: gameSaved, duration } };
+      return { tracks, result: { mic: micSaved, game: gameSaved, duration, coverage } };
     });
     const job = plan.then(async ({ tracks, result }) => {
       try {

@@ -1,4 +1,3 @@
-import { initQuickSupport } from './quick-support.js';
 // Interface de History Clips : accueil, galerie, jeux (avec leurs images), lecteur + découpe, Discord, compte, réglages.
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -77,8 +76,6 @@ function show(v, g = null) {
   document.querySelectorAll('#games [data-g]').forEach((b) => b.classList.toggle('on', v === 'game' && b.dataset.g === g));
   const panel = ['tout', 'favs', 'captures'].includes(v) ? 'list' : v;
   document.querySelectorAll('.view').forEach((s) => s.classList.toggle('on', s.id === `v-${panel}`));
-  const amb = v === 'game' ? art[g]?.hero ?? art[g]?.img : null;
-  $('ambient').style.setProperty('--amb', amb ? `url('${amb}')` : 'none'); $('ambient').classList.toggle('on', Boolean(amb));
   if (v === 'reglages') paintSettings();
   render(); $('main').scrollTop = 0;
 }
@@ -397,8 +394,8 @@ $('bestOfBtn').addEventListener('click', async () => {
 });
 
 // ---------- Discord et History Launcher ----------
-$('discordBtn').addEventListener('click', async () => { toast('🎮 Ouverture du serveur Discord…'); await api.discordInvite(); });
-$('launcherLink').addEventListener('click', async () => { const has = await api.launcher(); toast(has ? '🚀 Ouverture de History Launcher…' : '⬇ Page de téléchargement de History Launcher'); });
+$('discordBtn')?.addEventListener('click', async () => { toast('🎮 Ouverture du serveur Discord…'); await api.discordInvite(); });
+$('launcherLink')?.addEventListener('click', async () => { const has = await api.launcher(); toast(has ? '🚀 Ouverture de History Launcher…' : '⬇ Page de téléchargement de History Launcher'); });
 
 // ---------- Clic droit sur un clip ----------
 const menu = document.createElement('div'); menu.className = 'ctx glass'; menu.hidden = true; document.body.append(menu);
@@ -447,7 +444,7 @@ let authMode = 'connexion'; let ticket2fa = null; let pairTimer = null;
 function openAuth() { $('auth').hidden = false; authView('form'); }
 function authView(which) {
   $('authForm').hidden = which !== 'form'; $('authTabs').hidden = which !== 'form'; $('authStep').hidden = which !== '2fa'; $('authPair').hidden = which !== 'pair';
-  document.querySelector('.authlinks').hidden = which !== 'form'; $('authLauncher').hidden = which !== 'form'; document.querySelector('.or').hidden = which !== 'form';
+  document.querySelector('.authlinks').hidden = which !== 'form'; 
   if (which !== 'pair') clearInterval(pairTimer);
 }
 $('authTabs').addEventListener('click', (e) => {
@@ -480,7 +477,7 @@ function pollPair() {
   clearInterval(pairTimer);
   pairTimer = setInterval(async () => { const r = await api.pairPoll(); if (r?.ok) { clearInterval(pairTimer); done(r.compte); } else if (r?.status === 410) { clearInterval(pairTimer); $('pairText').textContent = 'Code expiré, recommence.'; } }, 2500);
 }
-$('authPairBtn').addEventListener('click', async () => {
+$('authPairBtn')?.addEventListener('click', async () => {
   authView('pair'); $('pairTitle').textContent = '💻 Connexion avec un autre PC'; $('pairCode').textContent = '····-····';
   const r = await api.pairStart(); if (r?.code) { $('pairCode').textContent = r.code; pollPair(); } else $('pairText').textContent = r?.error ?? 'Serveur injoignable.';
 });
@@ -492,8 +489,8 @@ async function linkLauncher() {
   if (r?.noLauncher) { $('pairText').innerHTML = 'History Launcher n’est pas installé sur ce PC : connecte-toi avec ton e-mail, ou avec un code depuis un autre PC.'; $('pairCode').textContent = '—'; }
   else $('pairText').textContent = r?.error ?? 'Connexion pas validée : ouvre History Launcher et connecte-toi, puis réessaie.';
 }
-$('authLauncher').addEventListener('click', linkLauncher);
-api.onLinkLauncher(linkLauncher);
+$('authLauncher')?.addEventListener('click', linkLauncher);
+
 function done(c) { compte = c ?? compte; $('auth').hidden = true; paintProfile(); toast(`👤 Connecté${compte?.pseudo ? ` : ${compte.pseudo}` : ''}`); if (view === 'reglages') paintSettings(); }
 function paintProfile() {
   $('pName').textContent = compte?.pseudo ?? 'Invité'; $('pSub').textContent = compte ? 'Compte History' : 'Se connecter';
@@ -512,6 +509,7 @@ async function paintSettings() {
   const s = settings;
   $('captureStats').textContent = s.captureBackend === 'native' && s.captureStats ? `Encodeur : ${Math.round(s.captureStats.fps)} i/s mesurées (cible ${s.fps})` : s.nativeFailure ? 'Mode compatible actif après une interruption de capture : la fluidité peut être réduite.' : 'La cadence mesurée apparaît pendant la capture native.';
   $('sReplay').checked = s.replay; $('sSeconds').value = String(s.seconds); $('sHeight').value = String(s.height); $('sFps').value = String(s.fps);
+  void fillMics(s.micId ?? '');
   $('sQuality').value = s.quality ?? 'ultra'; $('sCodec').value = s.codec ?? 'h264';
   $('sAudio').checked = s.audio; $('sMic').checked = Boolean(s.mic); $('sMicVol').value = String(s.micVol ?? 100); $('oMicVol').textContent = `${s.micVol ?? 100} %`; $('sSound').checked = s.sound; $('sOnlyGame').checked = s.onlyGame; $('sPriority').checked = s.gamePriority; $('sAuto').checked = s.autostart;
   $('sGameVol').value = String(s.gameVol ?? 100); $('oGameVol').textContent = `${s.gameVol ?? 100} %`;
@@ -527,6 +525,34 @@ $('sReplay').addEventListener('change', (e) => setP({ replay: e.target.checked }
 $('sQuality').addEventListener('change', e => setP({ quality: e.target.value }, '✅ Qualité de compression enregistrée'));
 $('sCodec').addEventListener('change', e => setP({ codec: e.target.value }, e.target.value === 'hevc' ? '✅ H.265 activé (repli auto en H.264 si la carte ne le gère pas)' : '✅ H.264 activé'));
 for (const [id, k] of [['sSeconds', 'seconds'], ['sHeight', 'height'], ['sFps', 'fps'], ['sMax', 'maxGB']]) $(id).addEventListener('change', (e) => setP({ [k]: Number(e.target.value) }, '✅ Réglage enregistré'));
+// ---------- Choix et test du micro ----------
+async function fillMics(cur) {
+  const list = (await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? []).filter(d => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  $('sMicDev').innerHTML = '<option value="">Micro par défaut de Windows</option>' + list.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `Micro ${i + 1}`)}</option>`).join('');
+  $('sMicDev').value = list.some(d => d.deviceId === cur) ? cur : '';
+}
+$('sMicDev').addEventListener('change', e => setP({ micId: e.target.value }, '🎙 Micro choisi : le replay redémarre'));
+$('micTest').addEventListener('click', async () => {
+  const b = $('micTest'); if (b.disabled) return; b.disabled = true;
+  let stream = null, ctx = null;
+  try {
+    const id = $('sMicDev').value;
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, ...(id ? { deviceId: { exact: id } } : {}) } });
+    void fillMics(id);
+    ctx = new AudioContext(); const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize); let peak = 0, live = 0, frames = 0; const end = Date.now() + 5000;
+    $('micInfo').textContent = 'parle maintenant…';
+    await new Promise(done => { const tick = () => {
+      an.getFloatTimeDomainData(buf); const rms = Math.sqrt(buf.reduce((n, v) => n + v * v, 0) / buf.length);
+      peak = Math.max(peak, rms); frames++; if (rms > 0.0001) live++;
+      $('micLvl').style.width = `${Math.min(100, rms * 400)}%`;
+      if (Date.now() < end) requestAnimationFrame(tick); else done();
+    }; tick(); });
+    const ratio = live / Math.max(1, frames);
+    $('micInfo').textContent = peak < 0.003 ? '❌ aucun son : mauvais micro ou micro coupé' : ratio < 0.6 ? '⚠ le son coupe par moments : essaie un autre micro' : '✅ micro OK';
+  } catch { $('micInfo').textContent = '❌ micro inaccessible (autorisation Windows ?)'; }
+  finally { stream?.getTracks().forEach(t => t.stop()); void ctx?.close(); $('micLvl').style.width = '0'; b.disabled = false; }
+});
 $('sMicVol').addEventListener('input', (e) => { $('oMicVol').textContent = `${e.target.value} %`; });
 $('sMicVol').addEventListener('change', (e) => setP({ micVol: Number(e.target.value) }, '🎙 Volume du micro enregistré'));
 $('sGameVol').addEventListener('input', (e) => { $('oGameVol').textContent = `${e.target.value} %`; });
@@ -540,9 +566,9 @@ $('sPreset').addEventListener('click', async (e) => {
 $('themes').addEventListener('click', async (e) => { const b = e.target.closest('[data-theme]'); if (!b) return; document.body.dataset.theme = b.dataset.theme; await setP({ theme: b.dataset.theme }); paintSettings(); });
 $('sPick').addEventListener('click', async () => { const d = await api.pickFolder(); if (d) { $('sDir').textContent = d; load(); } });
 $('sOpenDir').addEventListener('click', () => api.root());
-$('openSite').addEventListener('click', () => api.site());
+$('openSite')?.addEventListener('click', () => api.site());
 // Avis : note, commentaire et capture facultatifs, ajoutés au bandeau des avis du site
-$('openReview').addEventListener('click', () => {
+$('openReview')?.addEventListener('click', () => {
   let stars = 0; let img = null;
   $('modalBox').innerHTML = `<h2>⭐ Ton avis sur History Clips</h2><p class="fine">Il s’affichera sur le site, avec ton pseudo.</p>
     <div class="rvstars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-rv="${n}">★</button>`).join('')}</div>
@@ -643,4 +669,4 @@ api.onUpdate(paintUpdate);
   load();
 })();
 
-initQuickSupport(api, 'clips');
+

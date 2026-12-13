@@ -49,3 +49,13 @@ await sb.push('video', Buffer.concat([cluster(40000), cluster(41000)]));
 assert.ok(sb.tracks.video.files.length < 6, 'nettoyage repris après la session');
 await sb.close();
 console.log('✅ Session : enregistrement long conservé puis nettoyage normal');
+{
+  // Micro haché : 1 s de son toutes les 6 s → couverture faible signalée.
+  const hb = new ReplayBuffer(path.join(dir, 'hache'), 30);
+  await hb.push('video', Buffer.concat([head, ...Array.from({ length: 31 }, (_, i) => cluster(i * 1000))]));
+  await hb.push('mic', Buffer.concat([head, ...[0, 6600, 13200, 19800, 26400, 33000].map(cluster)]));
+  const r = await hb.snapshot(path.join(dir, 'hv.webm'), path.join(dir, 'hm.webm'));
+  assert.ok(r.coverage.mic < 0.3, `couverture micro ${r.coverage.mic}`);
+  await hb.close();
+  console.log('✅ Micro haché détecté');
+}
