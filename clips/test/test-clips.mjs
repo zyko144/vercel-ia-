@@ -60,3 +60,13 @@ console.log('✅ History Clips : bonnes images de jeu');
   if (a !== b) throw Error('web/mobile.js doit être une copie exacte de src/ui/mobile.js');
   console.log('✅ Mobile : appli en ligne et galerie du PC identiques');
 }
+{
+  const { micClean, nativeMixArgs: mix, micMixArgs: mm } = await import('../src/core.js');
+  const f = micClean('C:\\Users\\a b\\sh.rnnn');
+  if (!f.includes("arnndn=m='C\\:/Users/a b/sh.rnnn'") || !f.startsWith('highpass')) throw Error(`chemin du modèle mal échappé : ${f}`);
+  const g = mix('v', [{ file: 'm', kind: 'mic', delta: 0, clean: '/x.rnnn' }, { file: 'g', kind: 'game', delta: 0 }], 'o', 5);
+  const graph = g[g.indexOf('-filter_complex') + 1];
+  if (!/\[raw0\]highpass.*arnndn.*volume/.test(graph) || /\[raw1\]highpass/.test(graph)) throw Error('réduction de bruit seulement sur le micro mixé');
+  if (micClean(null) !== '' || !mm('v', 'm', 'o', { cleanModel: '/x' })[mm('v', 'm', 'o', { cleanModel: '/x' }).indexOf('-filter_complex') + 1].includes('arnndn')) throw Error('option micro propre');
+  console.log('✅ Micro propre : RNNoise sur le mix, piste « Micro seul » brute');
+}

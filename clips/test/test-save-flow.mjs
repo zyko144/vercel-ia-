@@ -12,7 +12,7 @@ for(const native of [false,true]){
   safeName:x=>x,ROOT:()=>'/fixture',inGame:()=>false,fg:{game:'Test'},captureBackend:native?'native':'compatible',pendingClips:pending,
   notifyClip:(_label,phase='saving')=>events.push(phase),changed:()=>events.push(pending.size?'pending':'ready'),
   mkdir:()=>copying,probe:async()=>{probes++;maxActive=Math.max(maxActive,++active);await new Promise(r=>setImmediate(r));active--;return{audio:true,h264:true,dur:60,start:0};},
-  markPeaks:async()=>{},nativeMixArgs:()=>[],runFfmpeg:async()=>{},withMic:async(_v,_m,_o,_vol,_g,known)=>assert.ok(known.video.h264&&known.mic.audio),
+  markPeaks:async()=>{},cleanModel:()=>null,nativeMixArgs:()=>[],runFfmpeg:async()=>{},withMic:async(_v,_m,_o,_vol,_g,known)=>assert.ok(known.video.h264&&known.mic.audio),
   toMp4:async()=>{},clean:async()=>{},clipName:()=> 'clip.mp4',rename:async()=>events.push('renamed'),saveSt:async()=>{},prune:async()=>{},rm:async()=>{},
  };
  vm.createContext(context);vm.runInContext(source+'\nglobalThis.save=saveClipWork;',context);

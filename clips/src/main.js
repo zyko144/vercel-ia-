@@ -59,7 +59,7 @@ app.commandLine.appendSwitch('js-flags', '--max-old-space-size=256');
 protocol.registerSchemesAsPrivileged([{ scheme: 'clip', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 // ---------- Réglages (fichier JSON dans le dossier de l'appli) ----------
-const DEFAULTS = { replay: true, seconds: 30, height: 1080, fps: 60, quality: 'ultra', codec: 'h264', audio: true, hotClip: 'F8', hotShot: 'F9', hotMark: 'F7', hotRec: 'F10', autoGoal: true, autoMore: true, autoPeaks: true, actions: {}, markers: [], autostart: true, favs: [], names: {},
+const DEFAULTS = { replay: true, seconds: 30, height: 1080, fps: 60, quality: 'ultra', codec: 'h264', audio: true, hotClip: 'F8', hotShot: 'F9', hotMark: 'F7', hotRec: 'F10', hotReplay: 'CommandOrControl+F8', micClean: true, autoGoal: true, autoMore: true, autoPeaks: true, actions: {}, markers: [], autostart: true, favs: [], names: {},
   source: 'screen', mic: false, micVol: 100, gameVol: 100, onlyGame: true, gamePriority: true, maxGB: 0, sound: true, theme: 'jaune', art2: {}, exes: {} };
 const SET_FILE = () => path.join(app.getPath('userData'), 'reglages.json');
 let st = { ...DEFAULTS };
@@ -369,11 +369,12 @@ async function saveClipWork(game, sess = null, tag = '') {
       const audio = [];
       for (const [file, kind, volume] of [[snap.game && gameTmp, 'game', Math.max(0, Math.min(2, (gameVolume ?? 100)/100))], [snap.mic && micTmp, 'mic', Math.max(0, Math.min(2, (micVolume ?? 100)/100))]]) if (file) {
         const p = kind === 'game' ? gameInfo : micInfo; if (!p.audio) throw Error('Piste audio native illisible');
-        audio.push({ file, kind, delta: p.start - source.start + buffer.offsets[kind]/1000, volume });
+        audio.push({ file, kind, delta: p.start - source.start + buffer.offsets[kind]/1000, volume, clean: kind === 'mic' ? cleanModel() : null });
       }
       // Les segments du replay peuvent commencer après zéro : conserver seulement leur durée utile.
       if (!(snap.duration > 0)) throw Error('Durée native indisponible');
-      await runFfmpeg(nativeMixArgs(tmp, audio, encoded, snap.duration, { hevc: source.hevc }));
+      // Si la réduction de bruit échoue, le clip est quand même gardé avec le micro brut.
+      await runFfmpeg(nativeMixArgs(tmp, audio, encoded, snap.duration, { hevc: source.hevc })).catch(() => runFfmpeg(nativeMixArgs(tmp, audio.map(x => ({ ...x, clean: null })), encoded, snap.duration, { hevc: source.hevc })));
     }
     else if (snap.mic) await withMic(tmp, micTmp, encoded, micVolume, gameVolume, { video: source, mic: micInfo });
     else if (source.h264) await toMp4(tmp, encoded, { fixup: true, gameVolume: (gameVolume ?? 100)/100 });
@@ -398,15 +399,17 @@ async function saveClipWork(game, sess = null, tag = '') {
 async function withMic(video, mic, out, micVolume, gameVolume = 100, known = null) {
   const [pv, pm] = known ? [known.video, known.mic] : await Promise.all([probe(video), probe(mic)]);
   if (!pm.audio) throw Error('La piste micro est illisible. Relance le replay avant de réessayer.');
-  const opts = { videoAudio: pv.audio, delta: pm.start - pv.start, volume: Math.max(0, Math.min(2, (micVolume ?? 100) / 100)), gameVolume: Math.max(0, Math.min(2, gameVolume / 100)) };
+  const opts = { cleanModel: cleanModel(), videoAudio: pv.audio, delta: pm.start - pv.start, volume: Math.max(0, Math.min(2, (micVolume ?? 100) / 100)), gameVolume: Math.max(0, Math.min(2, gameVolume / 100)) };
   if (pv.h264) {
     try { await runFfmpeg(micMixArgs(video, mic, out, { ...opts, copyVideo: true })); return; } catch { /* Repli si la source ne se remuxe pas. */ }
   }
   const enc = await bestEncoder();
   try { await runFfmpeg(micMixArgs(video, mic, out, { ...opts, enc })); }
-  catch { await runFfmpeg(micMixArgs(video, mic, out, opts)); }
+  catch { await runFfmpeg(micMixArgs(video, mic, out, opts)).catch(() => runFfmpeg(micMixArgs(video, mic, out, { ...opts, cleanModel: null }))); }
 }
 const FFMPEG = async () => unpacked((await import('ffmpeg-static')).default);
+// Modèle RNNoise (voix) lu par ffmpeg hors de l’archive de l’appli.
+const cleanModel = () => (st.micClean === false ? null : unpacked(path.join(here, 'models', 'sh.rnnn')));
 const runFfmpeg = async (args) => { const bin = await FFMPEG(); return new Promise((resolve, reject) => { const p = spawn(bin, args, { windowsHide: true, stdio: 'ignore' }); try { if (st.gamePriority) os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* pas grave */ } p.on('error', reject); p.on('close', (c) => (c === 0 ? resolve() : reject(new Error(`ffmpeg ${c}`)))); }); };
 /** WebM du navigateur → MP4 (durée connue, lecture partout) ; vidéo copiée si possible, sinon réencodée. */
 async function toMp4(src, out, opts = {}) {
@@ -471,6 +474,7 @@ async function screenshot() {
 async function cleanupStale() {
   if (!firstInstance) return;
   await rm(path.join(app.getPath('temp'), 'history-clips-replay'), { recursive: true, force: true }).catch(() => {});
+  await rm(path.join(app.getPath('temp'), 'history-clips-revoir'), { recursive: true, force: true }).catch(() => {});
   const old = Date.now() - 6 * 3600_000;
   for (const d of await readdir(ROOT(), { withFileTypes: true }).catch(() => [])) {
     if (!d.isDirectory() || d.name.startsWith('.')) continue;
@@ -656,6 +660,28 @@ ipcMain.handle('mobile:get', async () => {
   return { on: Boolean(st.mobile), url, web: MOBILE_WEB, away: tunnelUrl ? 'on' : tokenGet() ? 'starting' : 'login', webQr: await QRCode.toDataURL(MOBILE_WEB, { margin: 1, width: 220 }), qr: url ? await QRCode.toDataURL(url, { margin: 1, width: 220, color: { dark: '#000000', light: '#ffffff' } }) : null, noLan: Boolean(st.mobile && !lanIp()) };
 });
 
+// ---------- Revoir en jeu : les 20 dernières secondes dans une petite fenêtre par-dessus le jeu ----------
+let replayView = null;
+async function toggleReplayView() {
+  if (replayView && !replayView.isDestroyed()) return replayView.close();
+  const buffer = replayBuffer, v = buffer?.tracks.video.files;
+  if (!buffer || recState !== 'on' || !v || v.length < 3) return notify('Revoir indisponible', 'Le replay doit tourner depuis quelques secondes.');
+  const dir = path.join(app.getPath('temp'), 'history-clips-revoir'); await mkdir(dir, { recursive: true });
+  const id = randomUUID(), raw = path.join(dir, `${id}.webm`), mp4 = path.join(dir, `${id}.mp4`);
+  await buffer.snapshot(raw, null, null, v.at(-1).time - 19_000);
+  // Remise en MP4 sans réencodage (instantané) ; le WebM du mode compatible se lit tel quel.
+  const file = await runFfmpeg(['-y', '-fflags', '+genpts+discardcorrupt', '-i', raw, '-map', '0:v:0', '-an', '-c:v', 'copy', ...(/hevc/.test(nativeCapture ? (st.codec ?? '') : '') ? ['-tag:v', 'hvc1'] : []), '-movflags', '+faststart', mp4]).then(() => mp4, () => raw);
+  const { workArea: wa } = gameDisplay();
+  const w = Math.round(Math.min(640, wa.width * .34)), h = Math.round(w * 9 / 16) + 28;
+  const win2 = new BrowserWindow({ x: wa.x + wa.width - w - 24, y: wa.y + wa.height - h - 24, width: w, height: h, frame: false, resizable: false, movable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, show: false, backgroundColor: '#000000', webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' } });
+  replayView = win2;
+  win2.setAlwaysOnTop(true, 'screen-saver'); win2.setIgnoreMouseEvents(true);
+  const timer = setTimeout(() => { if (!win2.isDestroyed()) win2.close(); }, 30_000);
+  win2.on('closed', () => { clearTimeout(timer); if (replayView === win2) replayView = null; setTimeout(() => { for (const f of [raw, mp4]) rm(f, { force: true }).catch(() => {}); }, 2000); });
+  await win2.loadFile(path.join(here, 'ui', 'replay.html'), { query: { src: `clip://f/${tokenOf(file)}${path.extname(file)}`, key: String(st.hotReplay ?? '').replace('CommandOrControl', 'Ctrl') } });
+  if (!win2.isDestroyed()) win2.showInactive();
+}
+
 // ---------- Enregistrement de session (comme le mode « Record » de Medal) ----------
 async function toggleSession() {
   if (recSession) {
@@ -688,7 +714,7 @@ function updateTray() {
 function registerHotkeys() {
   globalShortcut.unregisterAll();
   const bad = [];
-  for (const [key, fn] of [['hotClip', () => saveClip()], ['hotShot', () => screenshot().catch(() => {})], ['hotMark', () => { st.markers = [...(st.markers ?? []), Date.now()].slice(-500); saveSt(); }], ['hotRec', () => toggleSession().catch(() => {})]]) { try { if (!globalShortcut.register(st[key], fn)) bad.push(key); } catch { bad.push(key); } }
+  for (const [key, fn] of [['hotClip', () => saveClip()], ['hotShot', () => screenshot().catch(() => {})], ['hotMark', () => { st.markers = [...(st.markers ?? []), Date.now()].slice(-500); saveSt(); }], ['hotRec', () => toggleSession().catch(() => {})], ['hotReplay', () => toggleReplayView().catch(() => {})]]) { try { if (!globalShortcut.register(st[key], fn)) bad.push(key); } catch { bad.push(key); } }
   return bad;
 }
 
@@ -1068,13 +1094,13 @@ ipcMain.handle('settings:set', (_e, p) => {
   if (['jaune', 'bleu', 'rouge', 'violet', 'vert', 'rose'].includes(p.theme)) st.theme = p.theme;
   for (const k of ['audio', 'mic', 'onlyGame', 'gamePriority', 'sound']) if (k in p) { st[k] = Boolean(p[k]); if (k !== 'sound') restart = true; }
   if ('micId' in p && typeof p.micId === 'string' && p.micId.length < 300) { st.micId = p.micId; restart = true; }
-  for (const k of ['autoGoal', 'autoMore', 'autoPeaks']) if (k in p) st[k] = Boolean(p[k]);
+  for (const k of ['autoGoal', 'autoMore', 'autoPeaks', 'micClean']) if (k in p) st[k] = Boolean(p[k]);
   if ('mobile' in p) { st.mobile = Boolean(p.mobile); void setMobile(st.mobile).catch(() => {}); }
   if (p.mobileReset) { st.mobileKey = randomBytes(18).toString('base64url'); void registerPc(); }
   if ('micVol' in p) st.micVol = Math.max(0, Math.min(200, Math.round(Number(p.micVol) || 0)));
   if ('gameVol' in p) st.gameVol = Math.max(0, Math.min(200, Math.round(Number(p.gameVol) || 0)));
   if ('autostart' in p) { st.autostart = Boolean(p.autostart); if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: st.autostart, args: ['--demarrage'] }); }
-  for (const k of ['hotClip', 'hotShot', 'hotMark', 'hotRec']) {
+  for (const k of ['hotClip', 'hotShot', 'hotMark', 'hotRec', 'hotReplay']) {
     if (!(k in p)) continue;
     if (!validAccel(p[k])) return { ok: false, error: 'Combinaison non valable (une lettre seule bloquerait ton clavier : ajoute Ctrl, Alt ou Maj).' };
     const old = st[k]; st[k] = p[k];
