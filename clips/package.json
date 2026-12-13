@@ -1,8 +1,8 @@
 {
   "name": "history-clips",
   "productName": "History Clips",
-  "version": "0.11.0",
-  "releaseNotes": "📱 Appli mobile en ligne : ouvre history-clips sur ton téléphone, ajoute-la à l’écran d’accueil, connecte-toi avec ton compte History et retrouve tes clips partout (Wi-Fi ou 4G), en qualité d’origine. Capture prioritaire pour garder 60 i/s même quand le jeu charge le PC.",
+  "version": "0.12.0",
+  "releaseNotes": "⏪ Revoir en jeu : Ctrl+F8 affiche les 20 dernières secondes dans une petite fenêtre par-dessus le jeu, sans quitter la partie. ✨ Micro plus propre : réduction de bruit (clavier, ventilo, souffle), la piste « Micro seul » reste brute pour le montage.",
   "description": "Garde tes meilleurs moments de jeu : replay en fond, découpe, galerie par jeu et partage sur Discord",
   "main": "src/main.js",
   "type": "module",
@@ -29,7 +29,8 @@
       "src/**/*"
     ],
     "asarUnpack": [
-      "node_modules/ffmpeg-static/**"
+      "node_modules/ffmpeg-static/**",
+      "src/models/**"
     ],
     "win": {
       "target": "nsis",

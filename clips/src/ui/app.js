@@ -9,7 +9,7 @@ const STEAM = (id, f) => `https://cdn.akamai.steamstatic.com/steam/apps/${id}/${
 const DEMO = {
   list: async () => [['Rocket League', 3], ['FiveM', 2], ['Fortnite', 1]].flatMap(([g, n], i) => Array.from({ length: n }, (_, k) => ({ marks: k === 1 ? [4, 12] : [], token: `${i}${k}`, game: g, name: i === 0 && k === 0 ? 'Rocket League 2026-12-13 23-41-07 (but)' : `${g} ${k + 1}`, at: Date.now() - (i * 3 + k) * 3_600_000, size: 42e6, image: false, fav: k === 0, url: '' }))),
   art: async () => ({ 'Rocket League': { img: STEAM(252950, 'header.jpg'), logo: STEAM(252950, 'logo.png'), hero: STEAM(252950, 'library_hero.jpg') }, FiveM: { img: STEAM(271590, 'header.jpg'), logo: STEAM(271590, 'logo.png'), hero: STEAM(271590, 'library_hero.jpg') }, Fortnite: {} }),
-  settings: async () => ({ rl: { state: 'on', me: 'Ath', ini: 'active' }, hotMark: 'F7', hotRec: 'F10', quality: 'ultra', codec: 'h264', session: null, replay: true, rec: 'on', inGame: 'Rocket League', seconds: 30, height: 1080, fps: 60, audio: true, sound: true, source: 'screen', onlyGame: true, gamePriority: true, maxGB: 0, theme: 'jaune', hotClip: 'F8', hotShot: 'F9', autostart: true, dir: 'C:\\Users\\toi\\Videos\\History Clips', version: 'démo' }),
+  settings: async () => ({ micClean: true, hotReplay: 'CommandOrControl+F8', rl: { state: 'on', me: 'Ath', ini: 'active' }, hotMark: 'F7', hotRec: 'F10', quality: 'ultra', codec: 'h264', session: null, replay: true, rec: 'on', inGame: 'Rocket League', seconds: 30, height: 1080, fps: 60, audio: true, sound: true, source: 'screen', onlyGame: true, gamePriority: true, maxGB: 0, theme: 'jaune', hotClip: 'F8', hotShot: 'F9', autostart: true, dir: 'C:\\Users\\toi\\Videos\\History Clips', version: 'démo' }),
   account: async () => ({ compte: { pseudo: 'Alex' } }), mobile: async () => ({ on: true, url: 'http://192.168.1.24:47321/m/k3y-secr3t/', qr: 'icon.png', web: 'https://history-clips.vercel.app', webQr: 'icon.png', away: 'on' }), setSettings: async () => ({ ok: true }), updGet: async () => ({ state: 'idle' }),
 };
 const api = new Proxy(window.hc ?? DEMO, { get: (t, k) => t[k] ?? (typeof k === 'string' && k.startsWith('on') ? () => {} : async () => null) });
@@ -525,6 +525,7 @@ async function paintSettings() {
   $('captureStats').textContent = s.captureBackend === 'native' && s.captureStats ? `Encodeur : ${Math.round(s.captureStats.fps)} i/s mesurées (cible ${s.fps})` : s.nativeFailure ? 'Mode compatible actif après une interruption de capture : la fluidité peut être réduite.' : 'La cadence mesurée apparaît pendant la capture native.';
   $('sReplay').checked = s.replay; $('sSeconds').value = String(s.seconds); $('sHeight').value = String(s.height); $('sFps').value = String(s.fps);
   void fillMics(s.micId ?? '');
+  $('sMicClean').checked = s.micClean !== false;
   $('sAutoGoal').checked = s.autoGoal !== false; $('sAutoMore').checked = s.autoMore !== false; $('sAutoPeaks').checked = s.autoPeaks !== false;
   const rl = s.rl ?? {};
   $('rlStatus').textContent = rl.state === 'on' ? `✅ Rocket League connecté${rl.me ? ` · joueur : ${rl.me}` : ''}` : rl.ini === 'active' ? '✅ Activé dans Rocket League (se connecte pendant tes parties)' : rl.ini === 'à activer' ? '⚠ Pas encore activé dans Rocket League' : 'Lance Rocket League une fois en plein écran pour que Clips le trouve.';
@@ -550,7 +551,7 @@ async function fillMics(cur) {
   $('sMicDev').innerHTML = '<option value="">Micro par défaut de Windows</option>' + list.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `Micro ${i + 1}`)}</option>`).join('');
   $('sMicDev').value = list.some(d => d.deviceId === cur) ? cur : '';
 }
-for (const [id, k, on, off] of [['sAutoGoal', 'autoGoal', '⚽ Clip auto de tes buts activé', 'Clip auto des buts coupé'], ['sAutoMore', 'autoMore', '✅ Passes et arrêts décisifs aussi', 'Seulement les buts'], ['sAutoPeaks', 'autoPeaks', '🔥 Moments forts marqués', 'Moments forts non marqués']]) $(id).addEventListener('change', e => setP({ [k]: e.target.checked }, e.target.checked ? on : off));
+for (const [id, k, on, off] of [['sMicClean', 'micClean', '✨ Micro nettoyé dans les prochains clips', 'Micro brut'], ['sAutoGoal', 'autoGoal', '⚽ Clip auto de tes buts activé', 'Clip auto des buts coupé'], ['sAutoMore', 'autoMore', '✅ Passes et arrêts décisifs aussi', 'Seulement les buts'], ['sAutoPeaks', 'autoPeaks', '🔥 Moments forts marqués', 'Moments forts non marqués']]) $(id).addEventListener('change', e => setP({ [k]: e.target.checked }, e.target.checked ? on : off));
 $('rlEnable').addEventListener('click', async () => {
   const r = await api.rlEnable();
   toast(r?.ok ? (r.already ? '✅ Déjà activé' : '✅ Activé : redémarre Rocket League une fois') : r?.error ?? 'Activation impossible'); paintSettings();

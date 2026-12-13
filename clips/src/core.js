@@ -42,11 +42,13 @@ export function ffmpegArgs(src, out, { start = null, end = null, reencode = fals
   return a;
 }
 /** Jeu + micro audibles sur la piste par défaut ; micro isolé conservé pour le montage. */
-export function micMixArgs(video, mic, out, { videoAudio, delta = 0, volume = 1, gameVolume = 1, enc = 'libx264', copyVideo = false }) {
+export function micMixArgs(video, mic, out, { videoAudio, delta = 0, volume = 1, gameVolume = 1, enc = 'libx264', copyVideo = false, cleanModel = null }) {
   const shift = delta >= 0 ? `adelay=${Math.round(delta * 1000)}:all=1` : `atrim=start=${(-delta).toFixed(3)},asetpts=PTS-STARTPTS`;
-  const graph = (copyVideo ? '' : '[0:v:0]setpts=PTS-STARTPTS[v];') + `[1:a:0]asetpts=PTS-STARTPTS,${shift},aresample=48000,asplit[mraw][m2];[mraw]volume=${volume}[m];` + (videoAudio ? `[0:a:0]asetpts=PTS-STARTPTS,aresample=48000,asplit[graw][game];[graw]volume=${gameVolume}[a];[a][m]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95:level=false:latency=true[mix]` : '[m]alimiter=limit=0.95:level=false:latency=true[mix]');
+  const graph = (copyVideo ? '' : '[0:v:0]setpts=PTS-STARTPTS[v];') + `[1:a:0]asetpts=PTS-STARTPTS,${shift},aresample=48000,asplit[mraw][m2];[mraw]${micClean(cleanModel)}volume=${volume}[m];` + (videoAudio ? `[0:a:0]asetpts=PTS-STARTPTS,aresample=48000,asplit[graw][game];[graw]volume=${gameVolume}[a];[a][m]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95:level=false:latency=true[mix]` : '[m]alimiter=limit=0.95:level=false:latency=true[mix]');
   return ['-y', '-fflags', '+genpts+discardcorrupt', '-i', video, '-fflags', '+genpts+discardcorrupt', '-i', mic, '-filter_complex', graph, '-map', copyVideo ? '0:v:0' : '[v]', '-map', '[mix]', '-map', '[m2]', ...(videoAudio ? ['-map', '[game]', '-metadata:s:a:2', 'title=Jeu + musique seuls', '-disposition:a:2', '0'] : []), ...(copyVideo ? ['-c:v', 'copy'] : encArgs(enc)), '-fps_mode', 'vfr', '-c:a', 'aac', '-b:a', '320k', '-ar', '48000', '-disposition:a:0', 'default', '-disposition:a:1', '0', '-metadata:s:a:0', 'title=Jeu + micro', '-metadata:s:a:1', 'title=Micro seul', '-movflags', '+faststart', out];
 }
+/** Micro plus propre : coupe le grondement (< 80 Hz) puis réduction de bruit RNNoise (clavier, ventilo, souffle). */
+export const micClean = (model) => (model ? `highpass=f=80,arnndn=m='${String(model).replace(/\\/g, '/').replace(/'/g, "\\'").replace(/:/g, '\\:')}',` : '');
 /** Chemin de ffmpeg dans l'appli installée (hors de l'archive asar). */
 export const unpacked = (p) => String(p ?? '').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 
@@ -84,7 +86,7 @@ export function nativeMixArgs(video, audio, out, duration, { hevc = false } = {}
   const shift = delta => delta >= 0 ? `adelay=${Math.round(delta*1000)}:all=1` : `atrim=start=${(-delta).toFixed(3)},asetpts=PTS-STARTPTS`;
   audio.forEach((a,i) => {
     args.push('-i',a.file);
-    graph.push(`[${i+1}:a:0]asetpts=PTS-STARTPTS,${shift(a.delta)},aresample=48000,apad,asplit[raw${i}][${a.kind === 'mic' ? 'mic' : 'game'}];[raw${i}]volume=${a.volume ?? 1}[a${i}]`);
+    graph.push(`[${i+1}:a:0]asetpts=PTS-STARTPTS,${shift(a.delta)},aresample=48000,apad,asplit[raw${i}][${a.kind === 'mic' ? 'mic' : 'game'}];[raw${i}]${a.kind === 'mic' ? micClean(a.clean) : ''}volume=${a.volume ?? 1}[a${i}]`);
   });
   if (audio.length) {
     graph.push(`${audio.map((_,i)=>`[a${i}]`).join('')}amix=inputs=${audio.length}:duration=longest:normalize=0,alimiter=limit=0.95:level=false:latency=true[mix]`);

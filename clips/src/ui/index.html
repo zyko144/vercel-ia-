@@ -57,6 +57,7 @@
           <label class="toggle"><input type="checkbox" id="sAudio"><span></span>Enregistrer le son du PC</label>
           <div class="row"><span>Volume jeu et musique dans le clip</span><span class="rng"><input type="range" id="sGameVol" min="0" max="200" step="10"><output id="oGameVol">100 %</output></span></div>
           <label class="toggle"><input type="checkbox" id="sMic"><span></span>Enregistrer mon micro (sur une piste à part : coupable au montage)</label>
+          <label class="toggle"><input type="checkbox" id="sMicClean"><span></span>✨ Micro plus propre (enlève clavier, ventilo et souffle ; la piste « Micro seul » reste brute)</label>
           <div class="row"><span>Micro utilisé</span><select id="sMicDev"><option value="">Micro par défaut de Windows</option></select></div>
           <div class="row"><span>Tester le micro <small class="fine" id="micInfo">parle pendant 5 s</small></span><span class="meter"><i id="micLvl"></i></span><button type="button" class="btn sm" id="micTest">🎙 Tester</button></div>
           <div class="row"><span>Volume du micro dans le clip</span><span class="rng"><input type="range" id="sMicVol" min="0" max="200" step="10"><output id="oMicVol">100 %</output></span></div>
@@ -85,6 +86,7 @@
           <div class="row"><span>📸 Capture d’écran</span><button type="button" class="btn ghost sm" data-hk="hotShot"></button></div>
           <div class="row"><span>📍 Marqueur (kill, victoire…) dans le clip</span><button type="button" class="btn ghost sm" data-hk="hotMark"></button></div>
           <div class="row"><span>⏺ Enregistrer / arrêter la session</span><button type="button" class="btn ghost sm" data-hk="hotRec"></button></div>
+          <div class="row"><span>⏪ Revoir les 20 dernières secondes en jeu <small class="fine">(petite fenêtre par-dessus le jeu, en fenêtré sans bordure)</small></span><button type="button" class="btn ghost sm" data-hk="hotReplay"></button></div>
         </div>
         <div class="pane glass" data-p="disk">
           <h3>📁 Stockage</h3>
