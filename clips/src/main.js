@@ -60,7 +60,7 @@ app.commandLine.appendSwitch('js-flags', '--max-old-space-size=256');
 protocol.registerSchemesAsPrivileged([{ scheme: 'clip', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 // ---------- Réglages (fichier JSON dans le dossier de l'appli) ----------
-const DEFAULTS = { replay: true, seconds: 30, height: 1080, fps: 60, quality: 'ultra', codec: 'h264', audio: true, hotClip: 'F8', hotShot: 'F9', hotMark: 'F7', hotRec: 'F10', hotReplay: 'CommandOrControl+F8', micClean: true, padClip: true, padButton: 'r3', autoGoal: true, autoMore: true, autoPeaks: true, actions: {}, markers: [], autostart: true, favs: [], names: {},
+const DEFAULTS = { replay: true, seconds: 30, height: 1080, fps: 60, quality: 'ultra', codec: 'h264', audio: true, hotClip: 'F8', hotShot: 'F9', hotMark: 'F7', hotRec: 'F10', hotReplay: 'CommandOrControl+F8', micClean: true, padClip: true, padButton: 'r3', autoGoal: false, autoMore: false, autoPeaks: true, actions: {}, markers: [], autostart: true, favs: [], names: {},
   source: 'screen', mic: false, micVol: 100, gameVol: 100, onlyGame: true, gamePriority: true, maxGB: 0, sound: true, theme: 'jaune', art2: {}, exes: {} };
 const SET_FILE = () => path.join(app.getPath('userData'), 'reglages.json');
 let st = { ...DEFAULTS };
@@ -616,7 +616,8 @@ async function rlEnable(elevate = true) {
 ipcMain.handle('rl:enable', () => rlEnable().catch(err => ({ ok: false, error: err.message })));
 function rlWatch() {
   clearTimeout(rlRetry);
-  const wanted = (st.autoGoal || st.autoMore) && st.replay && inGame() && /rocket ?league/i.test(fg.game);
+  // Toujours connecté en jeu : les buts sont au moins marqués sur la barre du lecteur, même sans clip auto.
+  const wanted = st.replay && inGame() && /rocket ?league/i.test(fg.game);
   if (!wanted) { const ws = rlWs; rlWs = null; rlState = 'off'; ws?.close(); return; }
   if (rlWs || typeof WebSocket !== 'function') return;
   if (rlIni === null || rlIni === 'introuvable') void rlReadIni().then(() => {
@@ -1293,6 +1294,8 @@ app.whenReady().then(async () => {
   // 0.10 : passage unique au mode Ultra (qualité constante type Medal).
   if (!st.q10) { if (st.quality === 'high') st.quality = 'ultra'; st.q10 = true; saveSt(); }
   // 0.14.2 : nouveau pipeline AMD (conversion NV12 sur le GPU) à réessayer même si l’ancien était retenu.
+  // 0.14.4 : plus de clips automatiques aux buts (demande), les buts restent marqués sur la barre du lecteur.
+  if (!st.noAutoClip) { st.autoGoal = false; st.autoMore = false; st.noAutoClip = true; saveSt(); }
   if (!st.cap2) { delete st.captureMode; st.cap2 = true; saveSt(); }
   await cleanupStale();
   if (st.mobile) void setMobile(true).catch(() => {});
