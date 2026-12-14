@@ -142,7 +142,7 @@ while ($true) {
   $line = "$h|$p|$full"
   $monitor = "$($mi.M.L)|$($mi.M.T)|$($mi.M.R)|$($mi.M.B)"
   $key = "$line|$monitor"
-  if ($key -ne $last) { $x=Get-Process -Id $p; $last=$key; [Console]::WriteLine("FG|$line|" + $x.MainModule.FileVersionInfo.FileDescription + '|' + $x.MainWindowTitle + '|' + $x.ProcessName + '|' + $x.Path + '|' + $monitor) }
+  if ($key -ne $last) { $x=Get-Process -Id $p; $last=$key; $exe=$x.Path; if (-not $exe) { $exe=(Get-CimInstance Win32_Process -Filter "ProcessId=$p").ExecutablePath }; [Console]::WriteLine("FG|$line|" + $x.MainModule.FileVersionInfo.FileDescription + '|' + $x.MainWindowTitle + '|' + $x.ProcessName + '|' + $exe + '|' + $monitor) }
   Start-Sleep -Milliseconds 3000
 }`;
 let fg = { hwnd: '0', full: false, game: 'Bureau', exe: '' };
@@ -529,26 +529,45 @@ async function markPeaks(file, dur, tracks = 1) {
 }
 
 // ---------- Rocket League : API officielle « Stats API » (but, arrêt, démolition en direct) ----------
-let rlWs = null, rlRetry = null, rlMe = '', rlState = 'off', rlReplay = false, rlLastAuto = 0, rlIni = null;
+let rlAutoTried = false, rlWs = null, rlRetry = null, rlMe = '', rlState = 'off', rlReplay = false, rlLastAuto = 0, rlIni = null;
+// Dossier de Rocket League : Windows ne donne pas toujours le chemin du jeu (anti-triche),
+// on le cherche aussi dans les installations Epic Games et Steam.
 const rlExe = () => Object.entries(st.exes ?? {}).find(([g, e]) => /rocket ?league/i.test(g) && /\.exe$/i.test(e))?.[1] ?? null;
-function rlIniPaths() {
-  const exe = rlExe(); if (!exe) return null;
-  const dir = path.join(path.dirname(exe), '..', '..', 'TAGame', 'Config');
+async function rlFindRoot() {
+  const has = async dir => (await stat(path.join(dir, 'TAGame', 'Config')).then(s => s.isDirectory(), () => false)) ? dir : null;
+  const exe = rlExe(); if (exe) { const r = await has(path.join(path.dirname(exe), '..', '..')); if (r) return r; }
+  const manifests = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests');
+  for (const f of await readdir(manifests).catch(() => [])) {
+    if (!f.endsWith('.item')) continue;
+    const j = JSON.parse(await readFile(path.join(manifests, f), 'utf8').catch(() => '{}') || '{}');
+    if (/rocket ?league/i.test(j.DisplayName ?? '') || j.AppName === 'Sugar') { const r = await has(j.InstallLocation ?? ''); if (r) return r; }
+  }
+  const steamRoots = [path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Steam'), 'C:\\Steam', 'D:\\Steam', 'D:\\SteamLibrary', 'E:\\SteamLibrary'];
+  const vdf = await readFile(path.join(steamRoots[0], 'steamapps', 'libraryfolders.vdf'), 'utf8').catch(() => '');
+  for (const m2 of vdf.matchAll(/"path"\s+"([^"]+)"/g)) steamRoots.push(m2[1].replace(/\\\\/g, '\\'));
+  for (const root of steamRoots) { const r = await has(path.join(root, 'steamapps', 'common', 'rocketleague')); if (r) return r; }
+  for (const dir of ['C:\\Program Files\\Epic Games\\rocketleague', 'D:\\Epic Games\\rocketleague', 'D:\\Program Files\\Epic Games\\rocketleague']) { const r = await has(dir); if (r) return r; }
+  return null;
+}
+async function rlIniPaths() {
+  const root = await rlFindRoot(); if (!root) return null;
+  const dir = path.join(root, 'TAGame', 'Config');
   return { dir, user: path.join(dir, 'TAStatsAPI.ini'), def: path.join(dir, 'DefaultStatsAPI.ini') };
 }
 async function rlReadIni() {
-  const p = rlIniPaths(); if (!p) { rlIni = 'introuvable'; return null; }
+  const p = await rlIniPaths(); if (!p) { rlIni = 'introuvable'; return null; }
   const file = await stat(p.user).then(() => p.user, () => p.def);
   const text = await readFile(file, 'utf8').catch(() => '');
   const r = enableStatsIni(text); st.rlPort = r.webPort;
   rlIni = r.changed ? 'à activer' : 'active'; return { file, ...r };
 }
-async function rlEnable() {
+async function rlEnable(elevate = true) {
   const ini = await rlReadIni();
   if (!ini) return { ok: false, error: 'Lance Rocket League une fois en plein écran pour que Clips trouve le jeu.' };
   if (!ini.changed) return { ok: true, already: true };
   try { await writeFile(ini.file, ini.text); }
-  catch {
+  catch (err) {
+    if (!elevate) throw err;
     // Dossier du jeu protégé (Program Files) : copie avec l’autorisation Windows.
     const tmp = path.join(app.getPath('temp'), `history-clips-stats-${randomUUID()}.ini`);
     await writeFile(tmp, ini.text);
@@ -565,7 +584,13 @@ function rlWatch() {
   const wanted = (st.autoGoal || st.autoMore) && st.replay && inGame() && /rocket ?league/i.test(fg.game);
   if (!wanted) { const ws = rlWs; rlWs = null; rlState = 'off'; ws?.close(); return; }
   if (rlWs || typeof WebSocket !== 'function') return;
-  if (rlIni === null) void rlReadIni().catch(() => {});
+  if (rlIni === null || rlIni === 'introuvable') void rlReadIni().then(() => {
+    // Activation automatique (sans fenêtre d’autorisation) ; sinon le bouton de Paramètres › Clips auto le fait.
+    if (rlIni !== 'à activer' || rlAutoTried) return;
+    rlAutoTried = true;
+    rlEnable(false).then(r => { if (r.ok && !r.already) notify('Détection des buts activée', 'Redémarre Rocket League une fois : tes buts seront clippés tout seuls.'); })
+      .catch(() => notify('Détection des buts à activer', 'Ouvre Paramètres › Clips auto › « Activer dans Rocket League » (Windows demandera l’autorisation).'));
+  }).catch(() => {});
   const ws = new WebSocket(`ws://127.0.0.1:${st.rlPort || 49124}`); rlWs = ws;
   ws.onopen = () => { if (rlWs === ws) { rlState = 'on'; changed(); } };
   ws.onmessage = e => { if (rlWs === ws) onRl(parseRl(String(e.data))); };
