@@ -1,8 +1,8 @@
 {
   "name": "history-clips",
   "productName": "History Clips",
-  "version": "0.14.1",
-  "releaseNotes": "Corrections : fini les clips de 2 à 10 secondes (la capture tout-GPU qui plantait sur certaines cartes AMD est détectée et l’appli passe toute seule au mode de capture fiable, sans boucle de redémarrages). Micro : Clips prend le premier micro qui envoie vraiment du son, et avec Voicemeeter utilise « Voicemeeter Out B1 » ; le test du micro teste exactement le micro enregistré. Buts Rocket League : Clips trouve maintenant le jeu (Epic Games ou Steam) et active tout seul la détection des buts ; les moments forts sont repérés même quand le son du jeu est bas.",
+  "version": "0.14.2",
+  "releaseNotes": "Clips toujours de la bonne durée : après un redémarrage du replay, la fin de l’ancien replay est recollée au clip. Captures d’écran affichées sans déformation (PC et mobile). Capture AMD : nouvel essai du mode tout-GPU avec conversion de l’image sur la carte graphique (repli automatique si ta carte ne le supporte pas).",
   "description": "Garde tes meilleurs moments de jeu : replay en fond, découpe, galerie par jeu et partage sur Discord",
   "main": "src/main.js",
   "type": "module",

@@ -20,7 +20,9 @@ export function nativeCaptureArgs({ height = 1080, fps = 60, enc, width = 1920, 
   // moins de CPU, moins de mémoire et plus d’images sautées quand le jeu charge le PC.
   const gpu = mode !== 'legacy';
   const filters = gpu
-    ? grab + (resize ? `,scale_d3d11=width=${w}:height=${h}:format=nv12` : '') + (vendor === 'qsv' ? ',hwmap=derive_device=qsv,format=qsv' : '')
+    // AMD/Intel : conversion BGRA → NV12 par le processeur vidéo de la carte (texture marquée pour l’encodeur).
+    // L’AMF refuse la texture BGRA brute de ddagrab (« nothing was encoded », constaté sur une carte AMD).
+    ? grab + (resize || vendor !== 'nvenc' ? `,scale_d3d11=width=${w}:height=${h}:format=nv12` : '') + (vendor === 'qsv' ? ',hwmap=derive_device=qsv,format=qsv' : '')
     : grab + (vendor === 'nvenc' && !resize ? '' : ',hwdownload,format=bgra' + (resize ? `,scale=${w}:${h}:flags=bicubic` : '') + ',format=nv12');
   let encoder, bitrate;
   if (ultra) {
