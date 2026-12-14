@@ -60,7 +60,7 @@ app.commandLine.appendSwitch('js-flags', '--max-old-space-size=256');
 protocol.registerSchemesAsPrivileged([{ scheme: 'clip', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 // ---------- Réglages (fichier JSON dans le dossier de l'appli) ----------
-const DEFAULTS = { replay: true, seconds: 30, height: 1080, fps: 60, quality: 'ultra', codec: 'h264', audio: true, hotClip: 'F8', hotShot: 'F9', hotMark: 'F7', hotRec: 'F10', hotReplay: 'CommandOrControl+F8', micClean: true, padClip: true, autoGoal: true, autoMore: true, autoPeaks: true, actions: {}, markers: [], autostart: true, favs: [], names: {},
+const DEFAULTS = { replay: true, seconds: 30, height: 1080, fps: 60, quality: 'ultra', codec: 'h264', audio: true, hotClip: 'F8', hotShot: 'F9', hotMark: 'F7', hotRec: 'F10', hotReplay: 'CommandOrControl+F8', micClean: true, padClip: true, padButton: 'r3', autoGoal: true, autoMore: true, autoPeaks: true, actions: {}, markers: [], autostart: true, favs: [], names: {},
   source: 'screen', mic: false, micVol: 100, gameVol: 100, onlyGame: true, gamePriority: true, maxGB: 0, sound: true, theme: 'jaune', art2: {}, exes: {} };
 const SET_FILE = () => path.join(app.getPath('userData'), 'reglages.json');
 let st = { ...DEFAULTS };
@@ -789,13 +789,13 @@ async function toggleSession() {
 }
 ipcMain.handle('clips:session', () => toggleSession().catch(err => ({ ok: false, error: err.message })));
 
-// ---------- Manette PlayStation : bouton Share / Create = garder un clip (lu seulement quand le replay tourne) ----------
+// ---------- Manette PlayStation : bouton au choix (R3 par défaut) = garder un clip (lu seulement quand le replay tourne) ----------
 let stopPads = null;
 function setPadClip() {
   const want = st.padClip !== false && process.platform === 'win32' && recState === 'on';
   if (want === Boolean(stopPads)) return;
   stopPads?.(); stopPads = null;
-  if (want) stopPads = watchPads(() => { if (recState === 'on') void saveClip(); });
+  if (want) stopPads = watchPads(() => { if (recState === 'on') void saveClip(); }, { button: st.padButton ?? 'r3' });
 }
 
 // ---------- Raccourcis ----------
@@ -1193,7 +1193,11 @@ ipcMain.handle('settings:set', (_e, p) => {
   for (const k of ['audio', 'mic', 'onlyGame', 'gamePriority', 'sound']) if (k in p) { st[k] = Boolean(p[k]); if (k !== 'sound') restart = true; }
   if ('micId' in p && typeof p.micId === 'string' && p.micId.length < 300) { st.micId = p.micId; restart = true; }
   for (const k of ['autoGoal', 'autoMore', 'autoPeaks', 'micClean']) if (k in p) st[k] = Boolean(p[k]);
-  if ('padClip' in p) { st.padClip = Boolean(p.padClip); stopPads?.(); stopPads = null; setPadClip(); }
+  if ('padClip' in p || 'padButton' in p) {
+    if ('padClip' in p) st.padClip = Boolean(p.padClip);
+    if (['r3', 'l3', 'share', 'options', 'ps', 'touchpad'].includes(p.padButton)) st.padButton = p.padButton;
+    stopPads?.(); stopPads = null; setPadClip();
+  }
   if ('mobile' in p) { st.mobile = Boolean(p.mobile); void setMobile(st.mobile).catch(() => {}); }
   if (p.mobileReset) { st.mobileKey = randomBytes(18).toString('base64url'); void registerPc(); }
   if ('micVol' in p) st.micVol = Math.max(0, Math.min(200, Math.round(Number(p.micVol) || 0)));

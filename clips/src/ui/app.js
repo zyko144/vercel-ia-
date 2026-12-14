@@ -525,7 +525,7 @@ async function paintSettings() {
   $('captureStats').textContent = s.captureBackend === 'native' && s.captureStats ? `Encodeur : ${Math.round(s.captureStats.fps)} i/s mesurées (cible ${s.fps})` : s.nativeFailure ? 'Mode compatible actif après une interruption de capture : la fluidité peut être réduite.' : 'La cadence mesurée apparaît pendant la capture native.';
   $('sReplay').checked = s.replay; $('sSeconds').value = String(s.seconds); $('sHeight').value = String(s.height); $('sFps').value = String(s.fps);
   void fillMics(s.micId ?? '');
-  $('sMicClean').checked = s.micClean !== false; $('sPadClip').checked = s.padClip !== false;
+  $('sMicClean').checked = s.micClean !== false; $('sPadClip').checked = s.padClip !== false; $('sPadButton').value = s.padButton ?? 'r3';
   $('sAutoGoal').checked = s.autoGoal !== false; $('sAutoMore').checked = s.autoMore !== false; $('sAutoPeaks').checked = s.autoPeaks !== false;
   const rl = s.rl ?? {};
   $('rlStatus').textContent = rl.state === 'on' ? `✅ Rocket League connecté${rl.me ? ` · joueur : ${rl.me}` : ''}` : rl.ini === 'active' ? '✅ Activé dans Rocket League (se connecte pendant tes parties)' : rl.ini === 'à activer' ? '⚠ Pas encore activé dans Rocket League' : 'Lance Rocket League une fois en plein écran pour que Clips le trouve.';
@@ -552,11 +552,12 @@ async function fillMics(cur) {
   $('sMicDev').innerHTML = '<option value="">Automatique (le premier micro qui envoie vraiment du son)</option>' + list.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `Micro ${i + 1}`)}${TRIAL.test(d.label) ? ' ⚠ câble virtuel' : /voicemeeter out b1/i.test(d.label) ? ' ✔ conseillé avec Voicemeeter' : ''}</option>`).join('');
   if (settings.micLabel) $('micInfo').textContent = settings.micMuted ? `⚠ aucun son reçu de : ${settings.micLabel}` : `enregistré : ${settings.micLabel}`;
 }
-for (const [id, k, on, off] of [['sPadClip', 'padClip', '🎮 Bouton Share = clip', 'Clip à la manette coupé'], ['sMicClean', 'micClean', '✨ Micro nettoyé dans les prochains clips', 'Micro brut'], ['sAutoGoal', 'autoGoal', '⚽ Clip auto de tes buts activé', 'Clip auto des buts coupé'], ['sAutoMore', 'autoMore', '✅ Passes et arrêts décisifs aussi', 'Seulement les buts'], ['sAutoPeaks', 'autoPeaks', '🔥 Moments forts marqués', 'Moments forts non marqués']]) $(id).addEventListener('change', e => setP({ [k]: e.target.checked }, e.target.checked ? on : off));
+for (const [id, k, on, off] of [['sPadClip', 'padClip', '🎮 Clip à la manette activé', 'Clip à la manette coupé'], ['sMicClean', 'micClean', '✨ Micro nettoyé dans les prochains clips', 'Micro brut'], ['sAutoGoal', 'autoGoal', '⚽ Clip auto de tes buts activé', 'Clip auto des buts coupé'], ['sAutoMore', 'autoMore', '✅ Passes et arrêts décisifs aussi', 'Seulement les buts'], ['sAutoPeaks', 'autoPeaks', '🔥 Moments forts marqués', 'Moments forts non marqués']]) $(id).addEventListener('change', e => setP({ [k]: e.target.checked }, e.target.checked ? on : off));
 $('rlEnable').addEventListener('click', async () => {
   const r = await api.rlEnable();
   toast(r?.ok ? (r.already ? '✅ Déjà activé' : '✅ Activé : redémarre Rocket League une fois') : r?.error ?? 'Activation impossible'); paintSettings();
 });
+$('sPadButton').addEventListener('change', e => setP({ padButton: e.target.value }, `🎮 Clip sur ${e.target.selectedOptions[0].textContent}`));
 $('sMicDev').addEventListener('change', e => setP({ micId: e.target.value }, '🎙 Micro choisi : le replay redémarre'));
 $('micTest').addEventListener('click', async () => {
   const b = $('micTest'); if (b.disabled) return; b.disabled = true;
