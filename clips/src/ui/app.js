@@ -526,7 +526,7 @@ async function paintSettings() {
   $('sReplay').checked = s.replay; $('sSeconds').value = String(s.seconds); $('sHeight').value = String(s.height); $('sFps').value = String(s.fps);
   void fillMics(s.micId ?? '');
   $('sMicClean').checked = s.micClean !== false; $('sPadClip').checked = s.padClip !== false; $('sPadButton').value = s.padButton ?? 'r3';
-  $('sAutoGoal').checked = s.autoGoal !== false; $('sAutoMore').checked = s.autoMore !== false; $('sAutoPeaks').checked = s.autoPeaks !== false;
+  $('sAutoGoal').checked = Boolean(s.autoGoal); $('sAutoMore').checked = Boolean(s.autoMore); $('sAutoPeaks').checked = s.autoPeaks !== false;
   const rl = s.rl ?? {};
   $('rlStatus').textContent = rl.state === 'on' ? `✅ Rocket League connecté${rl.me ? ` · joueur : ${rl.me}` : ''}` : rl.ini === 'active' ? '✅ Activé dans Rocket League (se connecte pendant tes parties)' : rl.ini === 'à activer' ? '⚠ Pas encore activé dans Rocket League' : 'Lance Rocket League une fois en plein écran pour que Clips le trouve.';
   $('rlEnable').hidden = rl.ini === 'active' || rl.state === 'on';
