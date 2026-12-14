@@ -275,7 +275,7 @@ async function setReplay(on, keepSetting = false) {
         }
         if (lastErr) throw lastErr;
         if (generation !== replayGeneration) { handle.stop(); return; }
-        captureBackend = 'native';
+        captureBackend = 'native'; if (replayBuffer) replayBuffer.native = true;
         nativeFailure = null; nativeStableAt = Date.now();
       } catch (err) { if (generation !== replayGeneration) return; nativeCapture?.stop(); nativeCapture = null; recordNativeFailure(err); resetRing(); captureRecovery.failed(); }
     }
@@ -315,11 +315,18 @@ ipcMain.on('rec:state', (e, s) => {
 
 // Chaque session a son dossier : un redémarrage ne peut pas effacer le nouveau replay.
 let replayBuffer = null, recSession = null;
+// Replay précédent gardé 20 s après un redémarrage : le prochain clip peut reprendre ses dernières secondes.
+let prevRing = null;
 function resetRing() {
   const old = replayBuffer;
+  if (old && !old.closed && old.tracks.video.files.length >= 2) {
+    const before = prevRing; prevRing = { buffer: old, endedAt: Date.now() };
+    void before?.buffer.close().catch(() => {});
+    const keep = prevRing; setTimeout(() => { if (prevRing === keep) { prevRing = null; void keep.buffer.close().catch(() => {}); } }, 25_000);
+  }
   if (recSession && recSession.buffer === old) { recSession = null; notify('Enregistrement interrompu', 'Le replay a redémarré (réglage changé ou jeu fermé).'); }
   replayBuffer = recWin ? new ReplayBuffer(path.join(app.getPath('temp'), 'history-clips-replay', randomUUID()), st.seconds, st.fps) : null;
-  void old?.close().catch(() => {});
+  if (old && prevRing?.buffer !== old) void old.close().catch(() => {});
 }
 ipcMain.on('rec:chunk', (e, ab, kind) => {
   if (e.sender !== recWin?.webContents || !replayBuffer || !['video', 'mic', 'game'].includes(kind)) return;
@@ -361,16 +368,16 @@ async function saveClipWork(game, sess = null, tag = '') {
     notify('Replay activé', message);
     return { ok: false, error: message };
   }
-  const buffer = sess?.buffer ?? replayBuffer, audioWanted = st.audio, micWanted = st.mic, micVolume = st.micVol, gameVolume = st.gameVol;
+  const buffer = sess?.buffer ?? replayBuffer, audioWanted = st.audio, micWanted = st.mic;
   const label = safeName(game ?? (inGame() ? fg.game : 'Bureau')) || 'Clip';
   const dir = path.join(ROOT(), label);
-  const tmp = path.join(dir, `.${randomUUID()}.webm`), micTmp = `${tmp}.micro.webm`, gameTmp = `${tmp}.game.webm`, encoded = `${tmp}.mp4`;
-  const native = captureBackend === 'native';
+  const base = path.join(dir, `.${randomUUID()}`), encoded = `${base}.mp4`, joined = `${base}.joined.mp4`, list = `${base}.txt`;
   const pendingToken = `pending-${randomUUID()}`;
   const markPending = stage => {
     pendingClips.set(pendingToken, { token: pendingToken, game: label, name: 'Nouveau clip', at: Date.now(), size: 0, image: false, fav: false, url: '', pending: true, stage });
     changed();
   };
+  const parts = [];
   try {
     if (!buffer) throw Error('Le replay n’est pas encore prêt.');
     if (buffer.tracks.video.files.length < 2) throw Error('Clip pas encore prêt : quelques secondes d’enregistrement sont nécessaires.');
@@ -378,7 +385,46 @@ async function saveClipWork(game, sess = null, tag = '') {
     markPending('Copie du replay…');
     await mkdir(dir, { recursive: true });
     if (sess && (buffer !== replayBuffer || buffer.session === null)) throw Error('Le replay a redémarré pendant l’enregistrement : la session est perdue.');
-    const snap = await buffer.snapshot(tmp, micWanted ? micTmp : null, native && audioWanted ? gameTmp : null, sess ? buffer.session : null).finally(() => { if (sess) buffer.endSession(); });
+    const main = await renderBuffer(buffer, `${base}.a`, sess ? buffer.session : null, markPending, sess);
+    parts.push(main.file);
+    let file = main.file, dur = main.dur;
+    // Replay redémarré il y a peu (réglage changé, jeu relancé…) : on recolle la fin de l’ancien replay
+    // pour garder la durée demandée au lieu d’un clip de quelques secondes.
+    const prev = prevRing;
+    if (!sess && prev && dur < st.seconds - 2 && Date.now() - prev.endedAt < 20_000 && prev.buffer.tracks.video.files.length >= 2) {
+      const need = st.seconds - dur, last = prev.buffer.tracks.video.files.at(-1).time;
+      const old = await renderBuffer(prev.buffer, `${base}.b`, last - need * 1000, () => {}, null).catch(() => null);
+      if (old) {
+        parts.push(old.file);
+        await writeFile(list, `file '${old.file.replace(/'/g, "'\\''")}'\nfile '${main.file.replace(/'/g, "'\\''")}'\n`);
+        const ok = await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', list, '-map', '0', '-c', 'copy', '-movflags', '+faststart', joined]).then(() => true, () => false);
+        const j = ok ? await probe(joined) : null;
+        if (j?.dur > dur + 1) { file = joined; dur = j.dur; }
+      }
+    }
+    markPending('Finalisation du clip…');
+    const result = await probe(file);
+    if (!result.dur || ((audioWanted || micWanted) && !result.audio)) throw Error('Le clip produit est incomplet : il n’a pas été ajouté à la galerie.');
+    const out = path.join(dir, clipName(label, 'mp4').replace('.mp4', `${sess ? ' (session)' : tag ? ` (${tag})` : ''}-${randomUUID().slice(0, 6)}.mp4`));
+    await rename(file, out);
+    pendingClips.delete(pendingToken);
+    notifyClip(label, 'saved');
+    changed(); await saveSt(); void prune().catch(() => {});
+    if (st.autoPeaks !== false) void markPeaks(out, result.dur, result.tracks).catch(() => {});
+    return { ok: true };
+  } catch (err) { notifyClip(label, 'error', err.message); return { ok: false, error: err.message }; }
+  finally {
+    if (pendingClips.delete(pendingToken)) changed();
+    await Promise.all([encoded, joined, list, ...parts].map(f => rm(f, { force: true }).catch(() => {})));
+  }
+}
+/** Un replay (pistes vidéo, jeu, micro) → MP4 propre, en partant de `from` (ms dans la piste vidéo) ou des dernières secondes. */
+async function renderBuffer(buffer, base, from, markPending, sess = null) {
+  const audioWanted = st.audio, micWanted = st.mic, micVolume = st.micVol, gameVolume = st.gameVol;
+  const tmp = `${base}.webm`, micTmp = `${tmp}.micro.webm`, gameTmp = `${tmp}.game.webm`, encoded = `${base}.mp4`;
+  const native = buffer.native ?? captureBackend === 'native';
+  try {
+    const snap = await buffer.snapshot(tmp, micWanted ? micTmp : null, native && audioWanted ? gameTmp : null, from).finally(() => { if (sess) buffer.endSession(); });
     if (snap.coverage?.mic < 0.7) {
       void writeFile(path.join(app.getPath('userData'), 'micro-diagnostic.json'), JSON.stringify({ coverage: snap.coverage, micId: st.micId || 'défaut', at: Date.now() })).catch(() => {});
       notify('Micro qui coupe', 'Ton micro n’envoie le son que par moments. Choisis-le dans Paramètres › Enregistrement › Micro et teste-le.');
@@ -403,20 +449,9 @@ async function saveClipWork(game, sess = null, tag = '') {
     else if (snap.mic) await withMic(tmp, micTmp, encoded, micVolume, gameVolume, { video: source, mic: micInfo });
     else if (source.h264) await toMp4(tmp, encoded, { fixup: true, gameVolume: (gameVolume ?? 100)/100 });
     else await clean(tmp, encoded, { fixup: true, gameVolume: (gameVolume ?? 100)/100 });
-    markPending('Finalisation du clip…');
-    const result = await probe(encoded);
-    if (!result.dur || ((audioWanted || micWanted) && !result.audio)) throw Error('Le clip produit est incomplet : il n’a pas été ajouté à la galerie.');
-    const out = path.join(dir, clipName(label, 'mp4').replace('.mp4', `${sess ? ' (session)' : tag ? ` (${tag})` : ''}-${randomUUID().slice(0, 6)}.mp4`));
-    await rename(encoded, out);
-    pendingClips.delete(pendingToken);
-    notifyClip(label, 'saved');
-    changed(); await saveSt(); void prune().catch(() => {});
-    if (st.autoPeaks !== false) void markPeaks(out, result.dur, result.tracks).catch(() => {});
-    return { ok: true };
-  } catch (err) { notifyClip(label, 'error', err.message); return { ok: false, error: err.message }; }
-  finally {
-    if (pendingClips.delete(pendingToken)) changed();
-    await Promise.all([tmp, micTmp, gameTmp, encoded].map(f => rm(f, { force: true }).catch(() => {})));
+    return { file: encoded, dur: snap.duration };
+  } finally {
+    await Promise.all([tmp, micTmp, gameTmp].map(f => rm(f, { force: true }).catch(() => {})));
   }
 }
 /** Clip avec micro : piste 1 = jeu + micro (volume réglable), piste 2 = micro seul (pour le montage). */
@@ -1253,6 +1288,8 @@ app.whenReady().then(async () => {
   try { st = { ...DEFAULTS, ...JSON.parse(await readFile(SET_FILE(), 'utf8')) }; } catch { /* premier lancement */ }
   // 0.10 : passage unique au mode Ultra (qualité constante type Medal).
   if (!st.q10) { if (st.quality === 'high') st.quality = 'ultra'; st.q10 = true; saveSt(); }
+  // 0.14.2 : nouveau pipeline AMD (conversion NV12 sur le GPU) à réessayer même si l’ancien était retenu.
+  if (!st.cap2) { delete st.captureMode; st.cap2 = true; saveSt(); }
   await cleanupStale();
   if (st.mobile) void setMobile(true).catch(() => {});
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => cb((perm === 'media' && wc === recWin?.webContents) || (perm === 'media' && wc === win?.webContents && !details?.mediaTypes?.includes('video')) || (perm === 'fullscreen' && wc === win?.webContents) || (perm === 'clipboard-sanitized-write' && wc === win?.webContents)));

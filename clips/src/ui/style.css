@@ -363,3 +363,6 @@ body { background: #0b0a0c; }
 .mobileqr p { margin: 0 0 6px; } .mobileqr code { display: block; padding: 8px 10px; border-radius: 8px; background: #1b1a1f; font-size: 12px; word-break: break-all; margin-bottom: 8px; user-select: text; }
 .lan { margin: 4px 0 10px; } .lan summary { cursor: pointer; color: #cfc9d3; font-size: 13px; margin-bottom: 8px; }
 .lan .mobileqr img { width: 130px; height: 130px; }
+/* Captures d’écran affichées sans déformation (avant : étirées à la largeur du lecteur) */
+#vImg { object-fit: contain; height: auto; }
+.thumb img { object-fit: cover; }

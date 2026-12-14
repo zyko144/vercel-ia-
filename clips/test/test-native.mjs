@@ -56,6 +56,8 @@ assert.equal(ultraAmd[ultraAmd.indexOf('-rc')+1], 'vbr_peak');
 assert.equal(ultraAmd[ultraAmd.indexOf('-b:v')+1], '50M'); assert.equal(ultraAmd[ultraAmd.indexOf('-maxrate')+1], '76M', 'pic plafonné (plus de 116 Mb/s)');
 assert.ok(ultraAmd.includes('-high_motion_quality_boost_enable'));
 assert.ok(!ultraAmd.some(s => s.includes('hwdownload')), 'AMD : image gardée sur le GPU');
+assert.ok(ultraAmd.some(s => s.includes('scale_d3d11=width=1920:height=1080:format=nv12')), 'AMD : conversion NV12 sur le GPU');
+assert.ok(!nativeCaptureArgs({...opts, mode:'gpu'}).some(s => s.includes('scale_d3d11')), 'NVIDIA : texture directe');
 assert.ok(!nativeCaptureArgs({...opts, enc:'h264_amf', quality:'ultra', mode:'gpu-basic'}).includes('-high_motion_quality_boost_enable'));
 assert.ok(nativeCaptureArgs({...opts, enc:'h264_amf', mode:'legacy'}).some(s => s.includes('hwdownload')), 'ancien pipeline en dernier recours');
 assert.ok(nativeCaptureArgs({...opts, enc:'h264_amf', mode:'gpu', width:2560, sourceHeight:1440}).some(s => s.includes('scale_d3d11=width=1920:height=1080:format=nv12')), 'redimensionnement sur le GPU');

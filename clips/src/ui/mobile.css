@@ -43,7 +43,7 @@ button, input, a { font: inherit; color: inherit; }
 .ptitle { min-width: 0; }
 .ptitle b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ptitle small { color: var(--muted); }
-.player video, .player img { width: 100%; max-height: 70vh; background: #000; display: block; }
+.player video, .player img { width: 100%; max-height: 70vh; background: #000; display: block; object-fit: contain; }
 .marks { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 16px 0; }
 .marks button { padding: 6px 12px; border-radius: 99px; border: 1px solid rgba(255, 77, 109, .5); background: rgba(255, 77, 109, .12); font-size: 13px; }
 .pbar { display: flex; gap: 10px; padding: 14px 16px 0; }
