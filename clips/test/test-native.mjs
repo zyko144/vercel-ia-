@@ -25,7 +25,7 @@ assert.ok(!nativeCaptureArgs({...opts,width:1280,sourceHeight:720,enc:'h264_amf'
 const child = () => { const p = new EventEmitter();p.stdout=new EventEmitter();p.stderr=new EventEmitter();p.stdout.pause=()=>{};p.stdout.resume=()=>{};p.kill=()=>p.killed=true;return p; };
 let p=child(), chunks=0, failures=0;
 const capture=startNativeCapture('fake',opts,async()=>chunks++,()=>failures++,()=>p);
-p.stdout.emit('data',Buffer.from('header'));await capture.ready;await new Promise(r=>setImmediate(r));
+p.stdout.emit('data',Buffer.from('header'));let early=false;capture.ready.then(()=>early=true);await new Promise(r=>setImmediate(r));assert.equal(early,false,'en-tête seul : pas encore prête (encodeur pas encore validé)');p.stderr.emit('data',Buffer.from('frame=1\nprogress=continue\n'));await capture.ready;await new Promise(r=>setImmediate(r));
 assert.equal(chunks,1);assert.ok(capture.startedAt>0);
 p.emit('close',1);assert.equal(failures,1);assert.ok(p.killed);
 p=child();const stopped=startNativeCapture('fake',opts,()=>{},()=>failures++,()=>p);
@@ -40,7 +40,7 @@ try {
   Date.now = () => now;
   p=child();
   const monitored=startNativeCapture('fake',{...opts,onStats:s=>measured=s},()=>{},()=>{},()=>p);
-  p.stdout.emit('data',Buffer.from('header')); await monitored.ready;
+  p.stdout.emit('data',Buffer.from('header')); p.stderr.emit('data',Buffer.from('frame=1\nprogress=continue\n')); await monitored.ready;
   p.stderr.emit('data',Buffer.from('frame=0\ndup_frames=0\ndrop_frames=0\nprogress=continue\n'));
   now=1000;
   p.stderr.emit('data',Buffer.from('frame=60\ndup_fra'));

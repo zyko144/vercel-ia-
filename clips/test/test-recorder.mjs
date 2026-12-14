@@ -68,6 +68,24 @@ stop();
     window: { rec: { onStart: f => startFn = f, onStop() {}, state: s => states2.push(s), chunk() {} } } });
   await startFn('screen:1', { audio: true, mic: true, micId: 'vac', nativeVideo: true });
   assert.equal(asked.at(-1), 'maono', 'vrai micro choisi à la place du câble virtuel');
-  assert.ok(states2.some(s => s.startsWith('micdev:Microphone (Maono PD200X)|remplace')), 'Clips prévient du remplacement');
+  assert.ok(states2.some(s => s.startsWith('micdev:Microphone (Maono PD200X)') && s.includes('|remplace')), 'Clips prévient du remplacement');
   console.log('✅ Micro : câble audio virtuel évité, vrai micro utilisé');
+}
+{
+  // Voicemeeter garde le micro USB : le micro direct est muet (que des zéros), la voix passe par Voicemeeter Out B1.
+  const src = await (await import('node:fs/promises')).readFile(new URL('../src/ui/recorder.js', import.meta.url), 'utf8');
+  const asked = [], states3 = [];
+  const tr = (kind, label = '', id = '') => ({ kind, label, contentHint: '', applyConstraints: async () => {}, stop() {}, addEventListener() {}, getSettings: () => ({ deviceId: id }) });
+  const st = tracks => ({ getTracks: () => tracks, getVideoTracks: () => tracks.filter(t => t.kind === 'video'), getAudioTracks: () => tracks.filter(t => t.kind === 'audio'), addTrack() {}, id: tracks[0]?.label });
+  const labels = { maono: 'Microphone (Maono PD300X Microphone)', vm: 'Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)' };
+  const devices = [{ kind: 'audioinput', deviceId: 'default', groupId: 'g2', label: 'Par défaut' }, { kind: 'audioinput', deviceId: 'maono', groupId: 'g2', label: labels.maono }, { kind: 'audioinput', deviceId: 'vm', groupId: 'g3', label: labels.vm }];
+  class Ctx { constructor() {} resume() { return Promise.resolve(); } close() { return Promise.resolve(); } createAnalyser() { const a = { fftSize: 2048, getFloatTimeDomainData: b => b.fill(this.src === labels.maono ? 0 : 0.01) }; return a; } createMediaStreamSource(s) { this.src = s.id; return { connect() {} }; } createMediaStreamDestination() { return { stream: {}, channelCount: 1 }; } }
+  let startFn;
+  vm.runInNewContext(src, { setTimeout: (f) => setImmediate(f), AudioContext: Ctx, Float32Array, MediaRecorder: class { static isTypeSupported() { return true; } constructor() { this.state = 'inactive'; } start() {} stop() {} }, MediaStream: class { constructor(t) { this.t = t; } getAudioTracks() { return this.t; } },
+    navigator: { mediaDevices: { getDisplayMedia: async () => st([tr('video'), tr('audio')]), enumerateDevices: async () => devices, getUserMedia: async c => { const id = c.audio?.deviceId?.exact; asked.push(id); return st([tr('audio', labels[id], id)]); } } },
+    window: { rec: { onStart: f => startFn = f, onStop() {}, state: s => states3.push(s), chunk() {} } } });
+  await startFn('screen:1', { audio: true, mic: true, micId: 'maono', nativeVideo: true });
+  assert.deepEqual(asked, ['maono', 'vm'], 'micro muet écarté, Voicemeeter Out B1 essayé ensuite');
+  assert.ok(states3.some(s => s.startsWith(`micdev:${labels.vm}|id=vm`) && s.includes('|remplace')), 'Voicemeeter Out B1 utilisé');
+  console.log('✅ Micro : micro bloqué par Voicemeeter détecté (silence), Voicemeeter Out B1 utilisé');
 }

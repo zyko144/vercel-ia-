@@ -49,7 +49,10 @@ export function startNativeCapture(bin, options, onChunk, onFailure, spawnImpl =
   const result = { startedAt: 0, stats: null, ready: new Promise((r,j) => { resolveReady=r; rejectReady=j; }), stop: () => { stopped=true; clearTimeout(timer); child.kill(); if (!ready) rejectReady(Error('Capture arrêtée')); } };
   const fail = e => { if (stopped) return; stopped=true; clearTimeout(timer); child.kill(); if (!ready) rejectReady(e); else onFailure(e); };
   const timer = setTimeout(() => fail(Error('Capture native sans image')), 10000);
-  let progress = '', values = {}, previous = null, pendingBytes = 0;
+  let progress = '', values = {}, previous = null, pendingBytes = 0, outBytes = 0;
+  // Prête seulement quand de vraies images sont encodées : l’en-tête du fichier arrive avant,
+  // même si l’encodeur plante à la première image (cas réel AMD : boucle de redémarrages et clips de 2 s).
+  const markReady = () => { if (ready || stopped) return; ready = true; result.startedAt = Date.now(); clearTimeout(timer); resolveReady(); };
   child.stderr.on('data', b => {
     progress += b.toString();
     const lines = progress.split(/\r?\n/); progress = lines.pop().slice(-2000);
@@ -58,6 +61,7 @@ export function startNativeCapture(bin, options, onChunk, onFailure, spawnImpl =
       if (!m) { if (line) error=(error+line+'\n').slice(-2000); continue; }
       values[m[1]] = m[2];
       if (m[1] !== 'progress') continue;
+      if (Number(values.frame) > 0) markReady();
       const now = Date.now(), frames = Number(values.frame), duplicates = Number(values.dup_frames) || 0;
       if (previous && now > previous.at && Number.isFinite(frames)) {
         const elapsed = (now - previous.at)/1000;
@@ -69,7 +73,7 @@ export function startNativeCapture(bin, options, onChunk, onFailure, spawnImpl =
   });
   child.stdout.on('data', b => {
     if (stopped) return;
-    if (!ready) { ready=true; result.startedAt=Date.now(); clearTimeout(timer); resolveReady(); }
+    outBytes += b.length; if (outBytes > 512 * 1024) markReady();
     child.stdout.pause();
     pendingBytes += b.length;
     Promise.resolve().then(() => onChunk(b)).then(() => { pendingBytes -= b.length; if (!stopped) child.stdout.resume(); }).catch(fail);

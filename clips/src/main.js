@@ -234,7 +234,8 @@ async function setReplay(on, keepSetting = false) {
     const enc = st.codec === 'hevc' ? await hevcEncoder() : await bestEncoder();
     if (generation !== replayGeneration) return;
     if (enc !== 'libx264') {
-      const display = screen.getAllDisplays().find(d => String(d.id) === String(src.display_id)), buffer = replayBuffer;
+      const display = screen.getAllDisplays().find(d => String(d.id) === String(src.display_id));
+      let buffer = replayBuffer;
       try {
         if (!display) throw Error('Écran introuvable');
         const output = matchCaptureDisplay(await readCaptureDisplays(), display.bounds, r => screen.screenToDipRect(null, r));
@@ -260,13 +261,17 @@ async function setReplay(on, keepSetting = false) {
               }
             } }, chunk => buffer.push('video', chunk), err => {
             if (generation !== replayGeneration) return;
+            // Mode tout-GPU qui plante en route : on passe au mode suivant (jusqu’à l’ancien, fiable) au lieu du mode secours.
+            const next = CAPTURE_MODES[CAPTURE_MODES.indexOf(mode) + 1];
+            void writeFile(path.join(app.getPath('userData'), 'capture-diagnostic.json'), JSON.stringify({ mode, next: next ?? 'compatible', reason: err.message, at: Date.now() })).catch(() => {});
+            if (next) { st.captureMode = next; saveSt(); restartReplay(); return; }
             recordNativeFailure(err);
             notify('Capture de secours', 'Reprise temporaire en mode compatible. Nouvelle tentative de capture native dans quelques secondes.');
             restartReplay(); captureRecovery.failed();
           });
           nativeCapture = handle;
           try { await handle.ready; lastErr = null; if (st.captureMode !== mode) { st.captureMode = mode; saveSt(); } break; }
-          catch (err) { lastErr = err; handle.stop(); nativeCapture = null; if (generation !== replayGeneration) return; }
+          catch (err) { lastErr = err; handle.stop(); nativeCapture = null; if (generation !== replayGeneration) return; resetRing(); buffer = replayBuffer; }
         }
         if (lastErr) throw lastErr;
         if (generation !== replayGeneration) { handle.stop(); return; }
@@ -291,9 +296,9 @@ ipcMain.on('rec:state', (e, s) => {
   if (e.sender !== recWin?.webContents) return;
   if (s.startsWith('micdev:')) {
     const [label, ...flags] = s.slice(7).split('|');
-    st.micLabel = label.slice(0, 120); st.micVirtual = flags.includes('virtuel');
-    if (flags.includes('remplace')) notify('Micro corrigé', `Le micro choisi était un câble audio virtuel. Clips enregistre maintenant : ${st.micLabel}`);
-    if (st.micVirtual) notify('Aucun vrai micro trouvé', 'Seul un câble audio virtuel est disponible : branche ton micro puis choisis-le dans Paramètres › Enregistrement.');
+    st.micLabel = label.slice(0, 120); st.micUsedId = (flags.find(f => f.startsWith('id=')) ?? '').slice(3, 200); st.micMuted = flags.includes('muet'); st.micVirtual = false;
+    if (flags.includes('remplace') && !st.micMuted) notify('Micro corrigé', `Le micro choisi ne donnait aucun son. Clips enregistre maintenant : ${st.micLabel}`);
+    if (st.micMuted) notify('Micro muet', 'Aucun micro n’envoie de son (bloqué par un autre logiciel ?). Dans Voicemeeter, choisis « Voicemeeter Out B1 » dans Paramètres › Enregistrement.');
     changed(); return;
   }
   if (s === 'empty') return notify('Clip pas encore prêt', 'Le replay vient de démarrer : réessaie dans quelques secondes.');

@@ -39,24 +39,46 @@ window.rec.onStart(async (id, o = {}) => {
     const micConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000, channelCount: 1 };
     let mic = null;
     if (o.mic) {
-      // Jamais un câble audio virtuel (Virtual Audio Cable, VB-Cable, Voicemeeter…) : il ne contient pas ta voix,
-      // et les versions d’essai y glissent une voix « trial » toutes les quelques secondes.
-      const VIRTUAL = /virtual|cable|vb-audio|voicemeeter|vaio|\bline \d|steam streaming|manycam|droidcam|ivcam|e2esoft|camo|obs-?/i;
-      const devices = ((await Promise.resolve(navigator.mediaDevices.enumerateDevices?.()).catch(() => [])) ?? []).filter(d => d.kind === 'audioinput' && d.deviceId);
-      const real = devices.filter(d => d.deviceId !== 'default' && d.deviceId !== 'communications' && !VIRTUAL.test(d.label));
-      const chosen = devices.find(d => d.deviceId === o.micId);
+      // Choix du micro qui envoie VRAIMENT du son. Cas réels : Voicemeeter garde le micro USB pour lui
+      // (le micro direct ne donne que du silence, la voix passe par « Voicemeeter Out B1 »),
+      // et Virtual Audio Cable d’essai ne contient qu’une voix « trial ». Ordre : choix de l’utilisateur,
+      // sorties Voicemeeter, micro par défaut de Windows, autres micros ; le premier qui n’est pas muet gagne.
+      const TRIAL = /virtual audio cable|\bline \d+\b/i;
+      const devices = ((await Promise.resolve(navigator.mediaDevices.enumerateDevices?.()).catch(() => [])) ?? []).filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'communications');
       const byDefault = devices.find(d => d.deviceId === 'default');
-      const pick = chosen && !VIRTUAL.test(chosen.label) ? chosen
-        : real.find(d => byDefault && byDefault.groupId === d.groupId) ?? real.find(d => /micro|mic|maono|headset|casque|usb/i.test(d.label)) ?? real[0] ?? null;
-      const raw = await navigator.mediaDevices.getUserMedia({ audio: pick ? { ...micConstraints, deviceId: { exact: pick.deviceId } } : micConstraints })
-        .catch(() => navigator.mediaDevices.getUserMedia({ audio: micConstraints })).catch(() => null);
-      const used = raw?.getAudioTracks()[0]?.label ?? '';
-      if (raw && gen === generation) window.rec.state(`micdev:${used}${VIRTUAL.test(used) ? '|virtuel' : ''}${chosen && pick !== chosen ? '|remplace' : ''}`);
+      const named = devices.filter(d => d.deviceId !== 'default');
+      const order = [
+        named.find(d => d.deviceId === o.micId && !TRIAL.test(d.label)),
+        ...named.filter(d => /voicemeeter out b1/i.test(d.label)), ...named.filter(d => /voicemeeter out/i.test(d.label)),
+        named.find(d => byDefault && d.groupId === byDefault.groupId && !TRIAL.test(d.label)),
+        ...named.filter(d => !TRIAL.test(d.label)),
+      ].filter((d, i, a) => d && a.indexOf(d) === i);
+      // Silence numérique (que des zéros) = micro bloqué par un autre logiciel ou câble vide.
+      const silent = async stream => {
+        try {
+          const ctx = new AudioContext(); await ctx.resume();
+          const an = ctx.createAnalyser(); an.fftSize = 2048; ctx.createMediaStreamSource(stream).connect(an);
+          const buf = new Float32Array(an.fftSize); let peak = 0;
+          for (let i = 0; i < 15; i++) { await new Promise(r => setTimeout(r, 100)); an.getFloatTimeDomainData(buf); for (const v of buf) peak = Math.max(peak, Math.abs(v)); }
+          void ctx.close(); return peak === 0;
+        } catch { return false; }
+      };
+      let raw = null, first = null, mute = false;
+      for (const d of order.length ? order : [null]) {
+        const st2 = await navigator.mediaDevices.getUserMedia({ audio: d ? { ...micConstraints, deviceId: { exact: d.deviceId } } : micConstraints }).catch(() => null);
+        if (!st2) continue;
+        if (gen !== generation) { st2.getTracks().forEach(t => t.stop()); return; }
+        if (!(await silent(st2))) { raw = st2; break; }
+        if (!first) first = st2; else st2.getTracks().forEach(t => t.stop());
+      }
+      if (!raw && first) { raw = first; mute = true; }
+      if (first && first !== raw) first.getTracks().forEach(t => t.stop());
+      const track = raw?.getAudioTracks()[0], used = track?.label ?? '';
+      const usedId = track?.getSettings?.().deviceId ?? '';
+      if (raw && gen === generation) window.rec.state(`micdev:${used}|id=${usedId}${mute ? '|muet' : ''}${o.micId && usedId !== o.micId ? '|remplace' : ''}`);
       if (raw) {
         own(raw);
-        // Certains micros (USB, virtuels, logiciels de micro) envoient des horodatages qui sautent :
-        // MediaRecorder ne gardait alors qu’1 s sur 6 et des bouts de voix isolés.
-        // Passer par l’horloge Web Audio donne une piste continue, à vitesse réelle.
+        // Certains micros envoient des horodatages qui sautent : l’horloge Web Audio donne une piste continue, à vitesse réelle.
         try {
           const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'playback' });
           await ctx.resume();
