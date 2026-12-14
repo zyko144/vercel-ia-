@@ -131,13 +131,14 @@ export function parseRl(raw) {
 }
 /** Moments forts d’un clip : pics de son nets au-dessus du niveau habituel (but, explosion, cris…).
  *  levels = niveau RMS en dB toutes les `step` secondes ; renvoie les secondes depuis le début. */
-export function findPeaks(levels, step = 0.1, { max = 4, gap = 5, rise = 12 } = {}) {
+export function findPeaks(levels, step = 0.1, { max = 4, gap = 5, rise = 10 } = {}) {
   const v = levels.map(x => (Number.isFinite(x) ? Math.max(-90, x) : -90));
   if (v.length < 30) return [];
   const w = Math.max(1, Math.round(0.5 / step));
   const smooth = v.map((_, i) => { const s = v.slice(Math.max(0, i - w), i + w + 1); return s.reduce((a, b) => a + b, 0) / s.length; });
   const sorted = [...smooth].sort((a, b) => a - b), median = sorted[Math.floor(sorted.length / 2)];
-  const limit = Math.max(median + rise, -35);
+  // Relatif au niveau habituel du clip (le son du jeu peut être très bas), en ignorant le quasi-silence.
+  const limit = Math.max(median + rise, -70);
   const cand = smooth.map((x, i) => ({ x, i })).filter(({ x, i }) => x >= limit && x >= (smooth[i - 1] ?? -99) && x >= (smooth[i + 1] ?? -99)).sort((a, b) => b.x - a.x);
   const out = [];
   for (const c of cand) { const t = c.i * step; if (out.every(o => Math.abs(o - t) >= gap)) out.push(t); if (out.length >= max) break; }

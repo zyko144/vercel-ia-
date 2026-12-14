@@ -1,8 +1,8 @@
 {
   "name": "history-clips",
   "productName": "History Clips",
-  "version": "0.14.0",
-  "releaseNotes": "Corrections importantes : ta voix est enfin enregistrée (Clips évite les câbles audio virtuels comme Virtual Audio Cable, qui ajoutaient la voix « trial version »). Capture entièrement sur la carte graphique avec FFmpeg 8 : moins de processeur, moins de mémoire, plus de micro-freezes ; débit plafonné pour des clips qui se relisent sans saccade ; retour automatique à 60 i/s si 120 i/s est trop lourd. Manette : bouton Share (Create sur PS5) pour clipper. Appli plus légère en fond.",
+  "version": "0.14.1",
+  "releaseNotes": "Corrections : fini les clips de 2 à 10 secondes (la capture tout-GPU qui plantait sur certaines cartes AMD est détectée et l’appli passe toute seule au mode de capture fiable, sans boucle de redémarrages). Micro : Clips prend le premier micro qui envoie vraiment du son, et avec Voicemeeter utilise « Voicemeeter Out B1 » ; le test du micro teste exactement le micro enregistré. Buts Rocket League : Clips trouve maintenant le jeu (Epic Games ou Steam) et active tout seul la détection des buts ; les moments forts sont repérés même quand le son du jeu est bas.",
   "description": "Garde tes meilleurs moments de jeu : replay en fond, découpe, galerie par jeu et partage sur Discord",
   "main": "src/main.js",
   "type": "module",
