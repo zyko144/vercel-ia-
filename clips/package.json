@@ -1,8 +1,8 @@
 {
   "name": "history-clips",
   "productName": "History Clips",
-  "version": "0.14.2",
-  "releaseNotes": "Clips toujours de la bonne durée : après un redémarrage du replay, la fin de l’ancien replay est recollée au clip. Captures d’écran affichées sans déformation (PC et mobile). Capture AMD : nouvel essai du mode tout-GPU avec conversion de l’image sur la carte graphique (repli automatique si ta carte ne le supporte pas).",
+  "version": "0.14.3",
+  "releaseNotes": "🎮 Manette : choisis le bouton qui garde un clip (Paramètres › Raccourcis). Par défaut : R3, le clic du stick droit. Aussi possible : L3, Share/Create, Options, PS ou pavé tactile.",
   "description": "Garde tes meilleurs moments de jeu : replay en fond, découpe, galerie par jeu et partage sur Discord",
   "main": "src/main.js",
   "type": "module",
