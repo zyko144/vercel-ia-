@@ -1,8 +1,8 @@
 {
   "name": "history-clips",
   "productName": "History Clips",
-  "version": "0.14.4",
-  "releaseNotes": "Plus de clips automatiques à chaque but : tes buts Rocket League sont seulement marqués sur la barre du lecteur (le clip auto reste activable dans Paramètres › Clips auto).",
+  "version": "0.15.0",
+  "releaseNotes": "Nouveau look, le même que Pulse : fond noir teinté par ton jeu, verre flouté, menu en rail flottant à gauche, boutons arrondis et nouvelles polices.",
   "description": "Garde tes meilleurs moments de jeu : replay en fond, découpe, galerie par jeu et partage sur Discord",
   "main": "src/main.js",
   "type": "module",
