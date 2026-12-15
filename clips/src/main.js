@@ -111,7 +111,7 @@ function notifyClip(label, phase = 'saving', detail = '') {
 
 // ---------- Fenêtre (sans cadre Windows, comme le launcher ; libérée 2 min après avoir été cachée) ----------
 function createWindow() {
-  win = new BrowserWindow({ width: 1280, height: 800, minWidth: 960, minHeight: 600, frame: false, backgroundColor: '#0b090e', icon: ICON, title: 'History Clips', show: false,
+  win = new BrowserWindow({ width: 1280, height: 800, minWidth: 960, minHeight: 600, frame: false, backgroundColor: '#0b090e', icon: ICON, title: 'Clipz', show: false,
     webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -162,7 +162,7 @@ function onForeground(v) {
   if (mediaJobs.closing || app.quitting) return;
   const wasGame = fg.full && fg.game !== 'Bureau';
   fg = { ...v, game: gameLabel(v) };
-  const isGame = fg.full && fg.game !== 'Bureau' && !/^(History Clips|History Launcher)$/i.test(fg.game);
+  const isGame = fg.full && fg.game !== 'Bureau' && !/^(History Clips|Clipz|History Launcher)$/i.test(fg.game);
   if (isGame && fg.exe) { st.exes[safeName(fg.game)] = fg.exe; }
   rlWatch();
   if (!st.replay || !st.onlyGame && st.source !== 'game') return;
@@ -177,7 +177,7 @@ function onForeground(v) {
     noGameTimer = setTimeout(() => { if (!(fg.full && fg.game !== 'Bureau')) setReplay(false, true); }, 60_000);
   }
 }
-const inGame = () => fg.full && fg.game !== 'Bureau' && !/^(History Clips|History Launcher)$/i.test(fg.game);
+const inGame = () => fg.full && fg.game !== 'Bureau' && !/^(History Clips|Clipz|History Launcher)$/i.test(fg.game);
 
 // ---------- Replay ----------
 let nativeCapture = null, nativeFailed = false, captureBackend = 'compatible';
@@ -213,9 +213,9 @@ async function setReplay(on, keepSetting = false) {
     nativeCapture?.stop(); nativeCapture = null;
     if (recWin && !recWin.isDestroyed()) { recWin.webContents.send('rec:stop'); const w = recWin; setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, 500); }
     recWin = null; recSource = null; recState = keepSetting && st.replay ? 'wait' : 'off'; changed(); resetRing(); setPadClip();
-    tray?.setToolTip(recState === 'wait' ? 'History Clips · en attente d’un jeu' : 'History Clips · replay en pause'); return;
+    tray?.setToolTip(recState === 'wait' ? 'Clipz · en attente d’un jeu' : 'Clipz · replay en pause'); return;
   }
-  if (st.onlyGame && process.platform === 'win32' && !inGame()) { recState = 'wait'; changed(); tray?.setToolTip('History Clips · en attente d’un jeu'); return; }
+  if (st.onlyGame && process.platform === 'win32' && !inGame()) { recState = 'wait'; changed(); tray?.setToolTip('Clipz · en attente d’un jeu'); return; }
   if (replayStarting || (recWin && !recWin.isDestroyed())) return;
   const generation = ++replayGeneration; replayStarting = true;
   const src = await pickSource().finally(() => { if (generation === replayGeneration) replayStarting = false; });
@@ -282,7 +282,7 @@ async function setReplay(on, keepSetting = false) {
   }
   if (generation !== replayGeneration || me.isDestroyed()) return;
   me.webContents.send('rec:start', src.id, { seconds: st.seconds, height: st.height, fps: st.fps, quality: st.quality, audio: st.audio, mic: st.mic, micId: st.micId || '', nativeVideo: captureBackend === 'native' });
-  tray?.setToolTip(`History Clips · replay actif (${st.hotClip} pour garder les ${st.seconds} dernières secondes)`);
+  tray?.setToolTip(`Clipz · replay actif (${st.hotClip} pour garder les ${st.seconds} dernières secondes)`);
 }
 let restarting = null;
 const restartReplay = () => { clearTimeout(restarting); if (!st.replay) return; setReplay(false); restarting = setTimeout(() => setReplay(true).catch(() => {}), 800); };
@@ -802,7 +802,7 @@ function setPadClip() {
 // ---------- Raccourcis ----------
 function updateTray() {
   tray?.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Ouvrir History Clips', click: showWindow },
+    { label: 'Ouvrir Clipz', click: showWindow },
     { label: 'Garder un clip maintenant', click: () => saveClip() },
     { label: recSession ? '⏹ Arrêter l’enregistrement' : '⏺ Enregistrer la session', click: () => toggleSession().catch(() => {}) },
     { label: 'Mettre le replay en pause / reprendre', click: () => { st.replay = !st.replay; saveSt(); setReplay(st.replay).catch(() => {}); } },
@@ -916,16 +916,36 @@ mediaHandle('clips:trim', async (_e, t, start, end, mode) => {
 mediaHandle('clips:montage', async (_e, list) => {
   const files = (Array.isArray(list) ? list : []).map(fileOf).filter((f) => f && !/\.png$/i.test(f)).slice(0, 20);
   if (files.length < 2) return { ok: false, error: 'Choisis au moins 2 clips.' };
-  const info = await Promise.all(files.map(probe));
+  return montageOf(files.map((file) => ({ file })), 'Montage');
+});
+// Montage des buts tout seul : pour chaque but (ou marqueur F7) d'un clip, les 12 s avant et 3 s après, bout à bout.
+mediaHandle('clips:goals', async (_e, list) => {
+  const segs = [];
+  for (const f of (Array.isArray(list) ? list : []).map(fileOf).filter((f) => f && !/\.png$/i.test(f)).reverse()) {
+    const s = await stat(f).catch(() => null); if (!s) continue;
+    const { dur } = await probe(f); if (!dur) continue;
+    const ends = (st.markers ?? []).filter((m) => m <= s.mtimeMs && m >= s.mtimeMs - (dur + 3) * 1000).map((m) => dur - (s.mtimeMs - m) / 1000).sort((a, b) => a - b);
+    for (const t of ends) {
+      const start = Math.max(0, t - 12), end = Math.min(dur, t + 3), last = segs.at(-1);
+      if (last?.file === f && start <= last.start + last.len) last.len = Math.max(last.len, end - last.start); // deux buts proches : un seul passage
+      else if (end - start > 2) segs.push({ file: f, start, len: end - start });
+    }
+  }
+  if (!segs.length) return { ok: false, error: 'Aucun but dans ces clips (les buts Rocket League et la touche marqueur sont repérés tout seuls).' };
+  return montageOf(segs.slice(-30), 'Montage des buts');
+});
+async function montageOf(segs, label) {
+  const files = segs.map((s) => s.file);
+  const info = await Promise.all(segs.map(async (s) => ({ ...(await probe(s.file)), ...(s.len ? { dur: s.len } : {}) })));
   const parts = files.map((_, i) => `[${i}:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=60,format=yuv420p[v${i}];${info[i].audio ? `[${i}:a]aresample=48000,aformat=channel_layouts=stereo[a${i}]` : `aevalsrc=0|0:d=${info[i].dur || 1}:s=48000[a${i}]`}`);
   const graph = `${parts.join(';')};${files.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${files.length}:v=1:a=1[v][a]`;
   const dir = path.join(ROOT(), 'Montages'); await mkdir(dir, { recursive: true });
-  const dest = path.join(dir, clipName('Montage', 'mp4').replace('.mp4', ` ${randomUUID().slice(0, 6)}.mp4`));
+  const dest = path.join(dir, clipName(label, 'mp4').replace('.mp4', ` ${randomUUID().slice(0, 6)}.mp4`));
   const out = path.join(dir, `.${randomUUID()}.mp4`);
-  try { await runFfmpeg(['-y', ...files.flatMap((f) => ['-i', f]), '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out]); await rename(out, dest); changed(); return { ok: true }; }
+  try { await runFfmpeg(['-y', ...segs.flatMap((s) => [...(s.len ? ['-ss', s.start.toFixed(2), '-t', s.len.toFixed(2)] : []), '-i', s.file]), '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out]); await rename(out, dest); changed(); return { ok: true }; }
   catch (err) { return { ok: false, error: `Montage impossible (${err.message}).` }; }
   finally { await rm(out, { force: true }).catch(() => {}); }
-});
+}
 // Vertical 9:16 (TikTok, Shorts) : « flou » = toute l'image au centre sur un fond flouté, « zoom » = recadré au centre
 // GIF du passage choisi (ou des 15 premières secondes).
 mediaHandle('clips:gif', async (_e, t, start, end) => {
@@ -1155,7 +1175,7 @@ async function autoLink() {
     for (let i = 0; i < 40 && !tokenGet(); i++) {
       await new Promise((ok) => setTimeout(ok, 3000));
       const p = await api(`/api/compte/lien/attente?ticket=${encodeURIComponent(r.ticket)}`, { token: null });
-      if (p.token) { loggedIn(p); notify('🔗 Connecté avec History Launcher', `Compte ${p.compte?.pseudo ?? 'History'} relié à History Clips.`); break; }
+      if (p.token) { loggedIn(p); notify('🔗 Connecté avec History Launcher', `Compte ${p.compte?.pseudo ?? 'History'} relié à Clipz.`); break; }
       if (p.status === 410) break;
     }
     await rm(LINK_FILE(), { force: true }).catch(() => {});
@@ -1256,7 +1276,7 @@ const updates = createUpdateController(updater, {
   },
   available: (i) => {
     if ((!win || win.isDestroyed() || !win.isVisible()) && Notification.isSupported()) {
-      const n = new Notification({ title: `History Clips ${i.version} est disponible`, body: 'Clique pour télécharger et installer la mise à jour.', icon: ICON });
+      const n = new Notification({ title: `Clipz ${i.version} est disponible`, body: 'Clique pour télécharger et installer la mise à jour.', icon: ICON });
       n.on('click', () => { showWindow(); setTimeout(() => send('update:state', updates.get()), 1500); }); n.show();
     }
     setTimeout(() => { if (updates.get().state === 'available') void updates.download(); }, 10 * 60_000);

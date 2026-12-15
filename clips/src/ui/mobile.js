@@ -14,7 +14,7 @@ async function load() {
   try {
     const r = await (await fetch(B('api/list'), { cache: 'no-store' })).json();
     clips = r.clips ?? []; art = r.art ?? {}; document.body.dataset.theme = r.theme ?? 'jaune';
-  } catch { if (window.CLIPS_OFFLINE) return window.CLIPS_OFFLINE(); toast('PC injoignable : History Clips doit être ouvert, sur le même Wi-Fi'); }
+  } catch { if (window.CLIPS_OFFLINE) return window.CLIPS_OFFLINE(); toast('PC injoignable : Clipz doit être ouvert, sur le même Wi-Fi'); }
   render();
 }
 const tag = c => /\((but|passe décisive|arrêt décisif|session)\)/i.exec(c.name)?.[1];

@@ -443,7 +443,9 @@ dialog::backdrop { background: rgba(5, 6, 10, .7); backdrop-filter: blur(18px); 
 .ib { border-radius: 50%; background: rgba(255, 255, 255, .07); border-color: var(--line); }
 #toast { background: rgba(20, 22, 28, .85); backdrop-filter: blur(20px); border-radius: 99px; }
 /* Rail : icônes bien centrées (le texte caché ne prend plus de place) */
-#nav button, .navlike { gap: 0 !important; display: grid !important; place-items: center; }
+#nav button, .navlike { gap: 0 !important; display: flex !important; align-items: center !important; justify-content: center !important; line-height: 0; }
+.side .lbl, .side nav em { display: none !important; }
+.side svg { display: block; margin: 0; flex: none; }
 /* Cartes : image propre, tout le texte en dessous */
 .thumb { aspect-ratio: 16 / 9; height: auto; background: #0d0f14 center / cover; }
 .thumb .tag, .thumb .star, .thumb .dur, .thumb .auto, .pending-label { display: none; }
