@@ -6,19 +6,20 @@
 <title>History Clips</title>
 <link rel="stylesheet" href="style.css"></head>
 <body data-theme="jaune">
+<div id="backdrop"></div>
 <aside class="side">
   <div class="brandmark"><img src="icon.png" alt="History Clips"><span>History <b>Clips</b></span></div>
   <nav id="nav">
-    <button data-v="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
-    <button data-v="tout"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>Mes clips<em id="nTout"></em></button>
-    <button data-v="jeux"><svg viewBox="0 0 24 24"><path d="M7 8h10a5 5 0 0 1 4.6 6.9l-.8 2a2.5 2.5 0 0 1-4.3.6L15 16H9l-1.5 1.5a2.5 2.5 0 0 1-4.3-.6l-.8-2A5 5 0 0 1 7 8zm0 3v2m-1-1h2m7-.5h.01m2 1.5h.01"/></svg>Jeux<em id="nJeux"></em></button>
-    <button data-v="favs"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>Favoris<em id="nFavs"></em></button>
-    <button data-v="captures"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Captures<em id="nCaps"></em></button>
+    <button data-v="home" title="Accueil" class="on"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
+    <button data-v="tout" title="Mes clips"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>Mes clips<em id="nTout"></em></button>
+    <button data-v="jeux" title="Jeux"><svg viewBox="0 0 24 24"><path d="M7 8h10a5 5 0 0 1 4.6 6.9l-.8 2a2.5 2.5 0 0 1-4.3.6L15 16H9l-1.5 1.5a2.5 2.5 0 0 1-4.3-.6l-.8-2A5 5 0 0 1 7 8zm0 3v2m-1-1h2m7-.5h.01m2 1.5h.01"/></svg>Jeux<em id="nJeux"></em></button>
+    <button data-v="favs" title="Favoris"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>Favoris<em id="nFavs"></em></button>
+    <button data-v="captures" title="Captures"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Captures<em id="nCaps"></em></button>
   </nav>
   <h5>Tes jeux</h5>
   <nav id="games" class="games-nav"></nav>
   <div class="grow"></div>
-  <button class="navlike" data-v="reglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.8H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.8-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-1.2 2.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Paramètres</button>
+  <button class="navlike" data-v="reglages" title="Paramètres"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.8H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.8-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-1.2 2.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Paramètres</button>
   <button class="profile" id="profile" title="Mon compte"><span class="avatar" id="avatar">?</span><div><b id="pName">Invité</b><small id="pSub">Se connecter</small></div></button>
 </aside>
 

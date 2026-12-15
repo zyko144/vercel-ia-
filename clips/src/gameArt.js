@@ -50,3 +50,16 @@ export async function localGameArt(roots, name, exe = '') {
   }
   return null;
 }
+
+// Jeux hors Steam (Epic, Riot…) : images déjà téléchargées par Pulse, le launcher.
+export async function pulseArt(name) {
+  const base = path.join(process.env.APPDATA || '', 'com.ath.pulse');
+  const cache = JSON.parse(await readFile(path.join(base, 'library-cache.json'), 'utf8').catch(() => '{}'));
+  const term = artTerm(name);
+  const g = Object.values(cache.byStore ?? {}).flat().find((x) => x?.title && artMatch(term, x.title));
+  if (!g) return {};
+  const dir = path.join(base, 'art', String(g.key).toLowerCase().replace(/[^a-z0-9_.-]/g, '_'));
+  const files = await readdir(dir).catch(() => []);
+  const f = ['hero', 'cover'].map((k) => files.find((x) => x.startsWith(`${k}.`) && !x.endsWith('.tmp'))).find(Boolean);
+  return { file: f ? path.join(dir, f) : null, url: g.remoteArt?.hero ?? g.remoteArt?.cover ?? null };
+}

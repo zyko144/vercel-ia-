@@ -15,7 +15,7 @@ import updaterMod from 'electron-updater';
 import { artMatch, artTerm, clipName, compressArgs, enableStatsIni, encArgs, findPeaks, gifArgs, parseRl, ffmpegArgs, micMixArgs, nativeMixArgs, gameLabel, isMedia, parseFg, safeName, unpacked, validAccel } from './core.js';
 
 import { promisify } from 'node:util';
-import { localGameArt } from './gameArt.js';
+import { localGameArt, pulseArt } from './gameArt.js';
 import { serveMedia } from './mediaFile.js';
 import { watchPads } from './padClip.js';
 import { startNativeCapture, CAPTURE_MODES } from './nativeCapture.js';
@@ -1016,8 +1016,10 @@ async function cachedArt(name, exe, remote) {
     const reg = process.platform === 'win32' ? await promisify(execFile)('reg.exe', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], { windowsHide: true, timeout: 3000 }).then(r => /SteamPath\s+REG_SZ\s+([^\r\n]+)/i.exec(r.stdout)?.[1]?.trim()).catch(() => null) : null;
     return [reg, path.join(process.env['ProgramFiles(x86)'] || 'C:/Program Files (x86)', 'Steam')].filter(Boolean);
   })();
-  const file = await localGameArt(await steamRoots, name, exe);
+  const pulse = await pulseArt(name).catch(() => ({}));
+  const file = await localGameArt(await steamRoots, name, exe) ?? pulse.file;
   let bytes = file ? await readFile(file).catch(() => null) : null;
+  remote ??= pulse.url;
   if (!bytes && remote) {
     const r = await fetch(remote, { signal: AbortSignal.timeout(8000) });
     if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) return null;
