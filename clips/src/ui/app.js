@@ -112,7 +112,7 @@ function renderHome() {
   $('backdrop').style.backgroundImage = bg ? `url('${bg.replace(/'/g, '%27')}')` : '';
   $('v-home').innerHTML = `<section class="hero glass">${bg ? `<div class="hbg" style="background-image:url('${esc(bg)}')"></div>` : ''}<div class="recdot ${on ? 'on' : wait ? 'wait' : ''}"><i></i></div>
     <div><h2>${on ? `Replay actif${g ? ` · ${esc(g)}` : ''}` : wait ? 'Prêt : en attente d’un jeu' : settings.replay ? 'Replay en démarrage…' : 'Replay en pause'}</h2>
-    <p>${wait ? 'Le replay démarre tout seul dès qu’un jeu passe en plein écran (0 ressource utilisée d’ici là).<br>' : ''}Appuie sur ${keyText(settings.hotClip)} pour garder les ${settings.seconds} dernières secondes · ${keyText(settings.hotShot)} pour une capture.<br>${settings.source === 'game' ? '🎮 Le jeu seulement' : '🖥 Écran entier'} · ${settings.height}p · cible ${settings.fps} i/s${settings.captureBackend === 'native' ? ' · capture Windows native' : ' · capture compatible'}${settings.audio ? ' · son du PC' : ' · sans son'}</p>${err ? `<p class="err">⚠ L’enregistrement n’a pas démarré : ${esc(err)}</p>` : ''}${settings.noAudio && on ? '<p class="err">🔇 Windows ne donne pas le son du PC : vérifie ta sortie audio par défaut (Paramètres Windows › Son) puis redémarre History Clips.</p>' : ''}${settings.noMic && on ? '<p class="err">🎙 Micro indisponible : vérifie son branchement et son autorisation Windows, puis relance le replay.</p>' : ''}</div>
+    <p>${wait ? 'Le replay démarre tout seul dès qu’un jeu passe en plein écran (0 ressource utilisée d’ici là).<br>' : ''}Appuie sur ${keyText(settings.hotClip)} pour garder les ${settings.seconds} dernières secondes · ${keyText(settings.hotShot)} pour une capture.<br>${settings.source === 'game' ? '🎮 Le jeu seulement' : '🖥 Écran entier'} · ${settings.height}p · cible ${settings.fps} i/s${settings.captureBackend === 'native' ? ' · capture Windows native' : ' · capture compatible'}${settings.audio ? ' · son du PC' : ' · sans son'}</p>${err ? `<p class="err">⚠ L’enregistrement n’a pas démarré : ${esc(err)}</p>` : ''}${settings.noAudio && on ? '<p class="err">🔇 Windows ne donne pas le son du PC : vérifie ta sortie audio par défaut (Paramètres Windows › Son) puis redémarre Clipz.</p>' : ''}${settings.noMic && on ? '<p class="err">🎙 Micro indisponible : vérifie son branchement et son autorisation Windows, puis relance le replay.</p>' : ''}</div>
     <div class="heroact"><button type="button" class="btn" data-act="toggle">${settings.replay ? '⏸ Pause' : '▶ Activer'}</button><button type="button" class="btn" data-v="reglages">⚙ Réglages</button></div></section>
   <div class="stats"><div class="glass"><b>${vids.length}</b><small>clips</small></div><div class="glass"><b>${clips.length - vids.length}</b><small>captures</small></div><div class="glass"><b>${games().length}</b><small>jeux</small></div><div class="glass"><b>${size(clips.reduce((t, c) => t + c.size, 0))}</b><small>sur le disque</small></div></div>
   <div class="row-head"><h2>Derniers clips</h2>${vids.length > 6 ? '<button class="seeall" data-v="tout">Voir tout ›</button>' : ''}</div><div class="grid">${vids.slice(0, 6).map(card).join('') || emptyMsg()}</div>
@@ -385,6 +385,13 @@ $('montageGo').addEventListener('click', async () => {
 });
 
 // Best-of de la semaine : favoris des 7 derniers jours (sinon les 6 derniers clips), assemblés en une vidéo
+// Montage des buts : un bouton, les 12 s avant chaque but des clips affichés, bout à bout.
+$('goalsBtn').addEventListener('click', async () => {
+  const list = clips.filter((c) => !c.image && !c.pending && c.marks?.length && (view !== 'game' || c.game === game)).slice(0, 30).map((c) => c.token);
+  if (!list.length) return toast('Aucun but dans ces clips pour l’instant.');
+  toast(`⚽ Montage des buts de ${list.length} clip${list.length > 1 ? 's' : ''} en cours…`);
+  const r = await clipAction({ token: 'montage' }, () => api.goals(list)); toast(r?.ok ? '⚽ Montage des buts prêt : dossier « Montages »' : r?.error ?? 'Montage impossible'); if (r?.ok) load();
+});
 $('bestOfBtn').addEventListener('click', async () => {
   const week = clips.filter((c) => !c.image && Date.now() - c.at < 7 * 86_400_000).sort((a, b) => a.at - b.at);
   const favs = week.filter((c) => c.fav);
@@ -433,7 +440,7 @@ async function showMobile() {
   const away = m.away === 'on' ? '✅ Prêt : ouvre l’appli, connecte-toi, tes clips apparaissent' : m.away === 'starting' ? '⏳ Connexion sécurisée en cours… (quelques secondes)' : '⚠ Connecte ton compte History sur ce PC pour l’accès partout';
   const body = !m.on
     ? `<p class="fine">Regarde tes clips sur ton téléphone, en qualité d’origine, avec les mêmes catégories que sur le PC : chez toi en Wi-Fi ou ailleurs en 4G/5G.</p><div class="choice"><button type="button" class="btn play" data-to="on">📱 Activer l’accès mobile<small>Windows peut demander d’autoriser History Clips : accepte</small></button></div>`
-    : `<div class="mobileqr"><img src="${m.webQr}" alt="QR code"><div><p><b>1. Scanne pour ouvrir l’appli History Clips</b></p><code>${esc(m.web)}</code><p><b>2. Ajoute-la à l’écran d’accueil</b> <span class="fine">(Partager › Sur l’écran d’accueil)</span></p><p><b>3. Connecte-toi avec ton compte History</b></p><p class="fine">${away}</p></div></div>
+    : `<div class="mobileqr"><img src="${m.webQr}" alt="QR code"><div><p><b>1. Scanne pour ouvrir l’appli Clipz</b></p><code>${esc(m.web)}</code><p><b>2. Ajoute-la à l’écran d’accueil</b> <span class="fine">(Partager › Sur l’écran d’accueil)</span></p><p><b>3. Connecte-toi avec ton compte History</b></p><p class="fine">${away}</p></div></div>
        ${m.url ? `<details class="lan"><summary>Chez toi, sur le même Wi-Fi (le plus rapide)</summary><div class="mobileqr"><img src="${m.qr}" alt="QR code Wi-Fi"><div><p class="fine">Lien direct vers ton PC, sans passer par Internet :</p><code>${esc(m.url)}</code></div></div></details>` : ''}
        <div class="choice"><button type="button" class="btn ghost" data-to="reset">🔑 Changer le lien secret</button><button type="button" class="btn ghost danger" data-to="off">Désactiver</button></div>`;
   ask('📱 Tes clips sur mobile', body, null, async v => {
@@ -534,7 +541,7 @@ async function paintSettings() {
   $('sQuality').value = s.quality ?? 'ultra'; $('sCodec').value = s.codec ?? 'h264';
   $('sAudio').checked = s.audio; $('sMic').checked = Boolean(s.mic); $('sMicVol').value = String(s.micVol ?? 100); $('oMicVol').textContent = `${s.micVol ?? 100} %`; $('sSound').checked = s.sound; $('sOnlyGame').checked = s.onlyGame; $('sPriority').checked = s.gamePriority; $('sAuto').checked = s.autostart;
   $('sGameVol').value = String(s.gameVol ?? 100); $('oGameVol').textContent = `${s.gameVol ?? 100} %`;
-  $('sMax').value = String(s.maxGB ?? 0); $('sDir').textContent = s.dir; $('sVer').textContent = `History Clips ${s.version}`;
+  $('sMax').value = String(s.maxGB ?? 0); $('sDir').textContent = s.dir; $('sVer').textContent = `Clipz ${s.version}`;
   document.querySelectorAll('#sSource button').forEach((b) => b.classList.toggle('on', b.dataset.val === s.source));
   document.querySelectorAll('[data-hk]').forEach((b) => { b.innerHTML = keyText(s[b.dataset.hk]); });
   $('themes').innerHTML = Object.entries(THEMES).map(([k, c]) => `<button type="button" data-theme="${k}" class="${s.theme === k ? 'on' : ''}"><i style="background:${c};color:${c}"></i>${k}</button>`).join('');
@@ -599,7 +606,7 @@ $('openSite')?.addEventListener('click', () => api.site());
 // Avis : note, commentaire et capture facultatifs, ajoutés au bandeau des avis du site
 $('openReview')?.addEventListener('click', () => {
   let stars = 0; let img = null;
-  $('modalBox').innerHTML = `<h2>⭐ Ton avis sur History Clips</h2><p class="fine">Il s’affichera sur le site, avec ton pseudo.</p>
+  $('modalBox').innerHTML = `<h2>⭐ Ton avis sur Clipz</h2><p class="fine">Il s’affichera sur le site, avec ton pseudo.</p>
     <div class="rvstars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-rv="${n}">★</button>`).join('')}</div>
     <textarea id="rvText" maxlength="500" rows="3" placeholder="Ton commentaire (facultatif)"></textarea>
     <label class="btn sm">🖼 Ajouter une capture (facultatif)<input type="file" id="rvImg" accept="image/png,image/jpeg,image/webp" hidden></label> <small class="fine" id="rvInfo"></small>
@@ -673,7 +680,7 @@ let askedVersion = null;
 function paintUpdate(u) {
   if (!u) return;
   if (u.state === 'available' && askedVersion !== u.version) {
-    askedVersion = u.version; $('updDlgTitle').textContent = `🎉 History Clips ${u.version} est disponible`;
+    askedVersion = u.version; $('updDlgTitle').textContent = `🎉 Clipz ${u.version} est disponible`;
     $('updDlgNotes').textContent = u.notes || 'Nouveautés et corrections. Tes clips et tes réglages sont conservés.';
     if (!$('updDlg').open) $('updDlg').showModal();
   }
