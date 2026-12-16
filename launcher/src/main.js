@@ -72,6 +72,7 @@ import { startTracker } from './core/tracker.js';
 import { crashesFor, diskAlerts, diskHealth, loadVerdict, netAdvice, parsePing, readCrashes, windowScript } from './core/gamecare.js';
 import nodeNet from 'node:net';
 import { readFile, writeFile, readdir, rename, rm } from 'node:fs/promises';
+import { readdirSync } from 'node:fs';
 import { ps } from './core/pshost.js';
 import { collectConfigs, mergeConfigs, restoreConfigs } from './core/gameconfigs.js';
 import { setAppVolume } from './core/appvolume.js';
@@ -3360,6 +3361,54 @@ ipcMain.handle('fivem:fav', (_e, code, on) => {
 ipcMain.handle('stats:game', (_e, id) => itemHistory(store.data.days, String(id), 30));
 ipcMain.handle('app:version', () => app.getVersion());
 
+// ---------- History Launcher devient Pulse ----------
+// Cette version installe Pulse (le nouveau launcher, même PC, même compte), l'ouvre, puis désinstalle
+// History. Si quoi que ce soit échoue, History reste installé et réessaie au prochain démarrage.
+const PULSE_RELEASE = 'https://api.github.com/repos/zyko144/Launcher/releases/tags/dernier';
+function pulseExe() {
+  const base = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Pulse');
+  try {
+    const exe = readdirSync(base).find((f) => /\.exe$/i.test(f) && !/uninstall/i.test(f));
+    return exe ? path.join(base, exe) : null;
+  } catch { return null; }
+}
+const runAndWait = (file, args) => new Promise((resolve) => {
+  const child = spawn(file, args, { windowsHide: true, stdio: 'ignore' });
+  child.on('error', () => resolve(false));
+  child.on('exit', (code) => resolve(code === 0));
+});
+async function migrateToPulse() {
+  if (!app.isPackaged || process.platform !== 'win32') return;
+  try {
+    if (!pulseExe()) {
+      const rel = await (await net.fetch(PULSE_RELEASE, { headers: { 'User-Agent': 'History-Launcher' } })).json();
+      const asset = (rel.assets || []).find((a) => /^Pulse-Setup-[\d.]+\.exe$/.test(a.name));
+      // Seulement l'installateur officiel publié sur le dépôt de Pulse
+      if (!asset || !asset.browser_download_url.startsWith('https://github.com/zyko144/Launcher/releases/download/')) return;
+      const buf = Buffer.from(await (await net.fetch(asset.browser_download_url)).arrayBuffer());
+      if (buf.length < 1_000_000 || buf[0] !== 0x4d || buf[1] !== 0x5a) return; // un vrai programme Windows (MZ)
+      // Empreinte publiée par GitHub : le fichier reçu est exactement celui de la version Pulse
+      if (asset.digest && asset.digest !== `sha256:${createHash('sha256').update(buf).digest('hex')}`) return;
+      const file = path.join(os.tmpdir(), asset.name);
+      await writeFile(file, buf);
+      if (!await runAndWait(file, ['/S'])) return;
+      await rm(file, { force: true }).catch(() => {});
+    }
+    const exe = pulseExe();
+    if (!exe) return;
+    if (Notification.isSupported()) new Notif({ title: 'History Launcher devient Pulse', body: 'Pulse est installé et s’ouvre. History se désinstalle tout seul.', icon: icon() }).show();
+    spawn(exe, [], { detached: true, stdio: 'ignore' }).unref();
+    // History se retire : plus au démarrage de Windows, puis désinstallation silencieuse juste après sa fermeture
+    try { app.setLoginItemSettings({ openAtLogin: false }); } catch {}
+    const uninstaller = readdirSync(path.dirname(process.execPath)).find((f) => /^Uninstall .*\.exe$/i.test(f));
+    if (uninstaller) {
+      spawn('cmd.exe', ['/d', '/c', `timeout /t 4 /nobreak >nul & "${path.join(path.dirname(process.execPath), uninstaller)}" /S`], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    }
+    quitting = true;
+    setTimeout(() => app.exit(0), 1500);
+  } catch (err) { fatalLog(err); }
+}
+
 // ---------- Mises à jour automatiques (version installée) : téléchargées en fond depuis les versions publiées sur GitHub ----------
 let updater = null;
 let updateReady = null;
@@ -4277,6 +4326,7 @@ async function start() {
   if (!process.argv.includes('--au-demarrage')) createWindow();
   createTray();
   startUpdater().catch((err) => fatalLog(err));
+  setTimeout(() => migrateToPulse(), 4000);
   // Temps de jeu réel : rien n'est compté quand le PC est verrouillé ou en veille
   powerMonitor.on('lock-screen', () => { pcAway = true; });
   powerMonitor.on('unlock-screen', () => { pcAway = false; });
