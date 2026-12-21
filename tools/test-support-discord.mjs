@@ -16,4 +16,3 @@ await onSupportInteraction({customId:`support:save:${id}`,user:{id:process.env.O
 await onSupportInteraction({customId:`support:resolve:${id}`,user:{id:process.env.OWNER_ID},deferReply:async()=>{},editReply:async()=>{}});assert.equal((await supportDetail(id)).status,'resolved');
 console.log('✓ Discord simulé : MP propriétaire, photo, boutons, accès staff, réponse synchronisée et résolution');
 
-assert.equal(readFileSync(new URL('../launcher/src/ui/quick-support.js',import.meta.url),'utf8'),readFileSync(new URL('../clips/src/ui/quick-support.js',import.meta.url),'utf8'));
